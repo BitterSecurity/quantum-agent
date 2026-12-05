@@ -1,0 +1,3 @@
+plan: read about rust
+summary: notes for 'read about rust'
+parent checkpoint values: {"topic":"rust","plan":"read about rust","summary":"notes for 'read about rust'"}

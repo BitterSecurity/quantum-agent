@@ -1,0 +1,19 @@
+[package]
+name = "quantum-agent-examples"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "Runnable QuantumAgent examples that follow the upstream LangGraph how-to guides"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+quantum-agent = { path = "../crates/quantum-agent" }
+quantum-agent-llm = { path = "../crates/quantum-agent-llm" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

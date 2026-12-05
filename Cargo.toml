@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/BitterSecurity/quantum-agent"
+publish = true
+
+[workspace.dependencies]
+futures = "0.3"
+indexmap = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = "1"
+uuid = "1"

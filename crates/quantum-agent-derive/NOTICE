@@ -1,0 +1,18 @@
+QuantumAgent
+Copyright (c) 2026 QuantumAgent authors
+
+This product is a Rust port of LangGraph (https://github.com/langchain-ai/langgraph),
+Copyright (c) 2024 LangChain, Inc., released under the MIT License (see LICENSE).
+
+The crates of this repository port these upstream packages:
+
+  langgraph                         1.2.24
+  langgraph-prebuilt                1.1.3
+  langgraph-checkpoint              4.3.2
+  langgraph-checkpoint-sqlite       3.1.3
+  langgraph-checkpoint-postgres     3.2.1
+  langgraph-checkpoint-conformance  (the conformance suite of the checkpoint packages)
+  langgraph-sdk                     0.4.14
+
+The port was developed in a private repository. PROVENANCE.md records the
+upstream package versions represented by this public source release.

@@ -1,0 +1,42 @@
+[package]
+name = "quantum-agent"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "QuantumAgent: a Rust port of LangGraph 1.2.24 (MIT) with a dynamic core"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+quantum-agent-checkpoint = { path = "../quantum-agent-checkpoint", version = "=0.0.1" }
+quantum-agent-derive = { path = "../quantum-agent-derive", version = "=0.0.1" }
+quantum-agent-sdk = { path = "../quantum-agent-sdk", version = "=0.0.1", optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+indexmap = { workspace = true, features = ["serde"] }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+uuid = { workspace = true, features = ["v4", "v7"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
+rustc-hash = "2"
+futures-util = { version = "0.3", optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tokio-postgres = "0.7"
+rusqlite = { version = "0.37", features = ["bundled"] }
+quantum-agent-checkpoint-sqlite = { path = "../quantum-agent-checkpoint-sqlite", version = "=0.0.1" }
+quantum-agent-checkpoint-postgres = { path = "../quantum-agent-checkpoint-postgres", version = "=0.0.1" }
+
+[features]
+default = []
+redis = ["quantum-agent-checkpoint/redis"]
+mermaid-png = ["dep:reqwest", "reqwest/rustls"]
+remote = ["dep:quantum-agent-sdk", "dep:futures-util"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

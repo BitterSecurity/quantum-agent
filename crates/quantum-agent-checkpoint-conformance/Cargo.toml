@@ -1,0 +1,19 @@
+[package]
+name = "quantum-agent-checkpoint-conformance"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Checkpointer conformance suite for QuantumAgent savers: port of langgraph-checkpoint-conformance 0.0.2 (MIT)"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+quantum-agent-checkpoint = { path = "../quantum-agent-checkpoint", version = "=0.0.1" }
+serde_json = { workspace = true }
+indexmap = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+tokio = { workspace = true, features = ["rt"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

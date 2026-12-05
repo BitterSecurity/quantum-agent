@@ -1,0 +1,29 @@
+[package]
+name = "quantum-agent-checkpoint"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "QuantumAgent checkpointers, stores and caches: port of langgraph-checkpoint 4.3.2 (MIT)"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+indexmap = { workspace = true, features = ["serde"] }
+rmp-serde = "1"
+rmp = "0.8"
+uuid = { workspace = true, features = ["v4", "v7"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
+rustc-hash = "2"
+aes = "0.8"
+eax = "0.5"
+redis = { version = "0.32", default-features = false, optional = true }
+
+[features]
+default = []
+redis = ["dep:redis"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

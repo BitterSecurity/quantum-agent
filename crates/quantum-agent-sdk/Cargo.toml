@@ -1,0 +1,44 @@
+[package]
+name = "quantum-agent-sdk"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "QuantumAgent SDK, a Rust port of the LangGraph Python SDK (langgraph_sdk 0.4.14, MIT): async client for the LangGraph Server API"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "quantum_agent_sdk"
+path = "src/lib.rs"
+
+[features]
+default = ["rustls", "blocking"]
+# HTTPS support (plain HTTP works without it), also `wss://` for the v3 WebSocket transport.
+rustls = ["reqwest/rustls-tls", "tokio-tungstenite/rustls-tls-webpki-roots"]
+
+# The blocking client (`get_sync_client`, `SyncThreadStream`): a runtime per client.
+blocking = ["tokio/rt", "tokio/rt-multi-thread"]
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["stream", "cookies"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "handshake"] }
+tokio = { workspace = true, features = ["time", "macros", "rt", "net", "sync"] }
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+uuid = { workspace = true, features = ["v4"] }
+futures-core = "0.3"
+futures-util = "0.3"
+async-stream = "0.3"
+bytes = "1"
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+indexmap = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

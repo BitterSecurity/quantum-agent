@@ -1,0 +1,7 @@
+human: I am Ada. Please greet me.
+ai: calls save_name
+tool: Saved.
+ai: calls greet
+tool: Hello, Ada!
+ai: Done: I saved your name and greeted you.
+user_name: "Ada"

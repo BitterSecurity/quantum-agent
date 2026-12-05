@@ -1,0 +1,4 @@
+[thread-1 user-1] remember: I like pizza -> I know: I like pizza
+[thread-2 user-1] what do you know about me? -> I know: I like pizza
+[thread-3 user-2] what do you know about me? -> I know nothing about you yet
+store: ["memories", "user-1"] I like pizza = {"fact":"I like pizza"}

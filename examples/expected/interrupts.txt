@@ -1,0 +1,6 @@
+[approve-1] interrupted: {"question":"Approve this action?","action":"transfer $500"}
+[approve-1] waiting at ["approval"]
+[approve-1] resumed with true: status "approved"
+[reject-1] interrupted: {"question":"Approve this action?","action":"transfer $500"}
+[reject-1] waiting at ["approval"]
+[reject-1] resumed with false: status "rejected"

@@ -1,0 +1,3 @@
+interrupt: {"title":"All about cats","essay":"An essay about cats.","action":"approve?"}
+result: {"title":"All about cats","essay":"An essay about cats.","approved":true,"runs":1}
+second run: {"title":"All about dogs","essay":"An essay about dogs.","approved":false,"runs":2}

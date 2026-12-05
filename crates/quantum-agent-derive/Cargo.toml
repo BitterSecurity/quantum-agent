@@ -1,0 +1,17 @@
+[package]
+name = "quantum-agent-derive"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "#[derive(State)] for quantum-agent's typed layer"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"

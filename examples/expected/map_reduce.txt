@@ -1,0 +1,4 @@
+joke: a joke about lions
+joke: a joke about elephants
+joke: a joke about penguins
+best: a joke about elephants
