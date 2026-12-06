@@ -167,7 +167,7 @@ async fn create_impl(app: &App, thread_id: Option<&str>, req: RunRequest) -> Api
 /// The split mode's API instance (`N_JOBS_PER_WORKER=0`, upstream's API pods with
 /// `queue.enabled`) executes no runs: a run it creates is executed by a worker, so `wait` and
 /// `stream` follow it in the shared log, as `/join` does for another instance's run.
-fn api_only(app: &App) -> Option<Arc<dyn crate::cluster::Cluster>> {
+pub(crate) fn api_only(app: &App) -> Option<Arc<dyn crate::cluster::Cluster>> {
     app.cluster.clone().filter(|_| app.workers_max == 0)
 }
 
@@ -770,7 +770,7 @@ impl Remote {
 /// notices subscribed before it was created: they carry all of them). `ended`: the run had
 /// finished when the stream started (a resume): the log is read to its end, no notice follows.
 #[allow(clippy::too_many_arguments)]
-fn remote_stream(
+pub(crate) fn remote_stream(
     app: App,
     c: Arc<dyn crate::cluster::Cluster>,
     rx: tokio::sync::broadcast::Receiver<crate::cluster::Notice>,

@@ -28,6 +28,7 @@
 
 pub mod a2a;
 pub mod a2ui;
+pub mod agui;
 pub mod api;
 pub mod auth;
 pub mod backends;

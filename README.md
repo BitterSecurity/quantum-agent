@@ -172,6 +172,21 @@ let opts = RunOpts {
 
 A node emits `custom` events with `ctx.write(value)`. A model invoked with `ModelRequest::with_stream(&ctx)` emits tokens through `messages`. See [examples/src/bin/streaming.rs](examples/src/bin/streaming.rs).
 
+## Stream to web and desktop apps with AG-UI
+
+The API server exposes `POST /ag-ui/{assistant_id}` for graphs registered with a `messages` channel. It accepts an AG-UI `RunAgentInput` and streams AG-UI 1.0 lifecycle, text, tool, state, and custom events over HTTP SSE. The route uses the server's existing authentication and thread storage. Harness graphs registered with the same API server use this route too.
+
+Run the local echo server, then send a request:
+
+```sh
+cargo run -p quantum-agent-api --example agui_server
+curl -N http://127.0.0.1:2024/ag-ui/echo \
+  -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
+  -d '{"threadId":"demo","runId":"run-1","messages":[{"id":"user-1","role":"user","content":"Hello"}]}'
+```
+
+See [AG-UI integration](docs/AG-UI.md) for a JavaScript client, the event mapping, and supported input shapes. AG-UI currently requires a single API instance. The separate A2A route keeps its optional A2UI extension.
+
 ## Examples
 
 All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/expected/`.
