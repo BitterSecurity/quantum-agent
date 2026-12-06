@@ -202,6 +202,7 @@ Quantum Agent Harness contains examples built with `create_quantum_agent`.
 |---|---|
 | `crates/` | Runtime, API server, SDK, CLI, storage, language-model building blocks, and supporting crates |
 | `examples/` | Runnable graphs, tools, persistence, and streaming examples |
+| [`benchmarks/`](benchmarks/README.md) | Reproducible checkpoint backend comparison and measured results |
 | `tools/check.sh` | Local verification script |
 
 The SDK crate is an HTTP client for Quantum Agent servers. The API crate hosts
