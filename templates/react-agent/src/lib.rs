@@ -1,5 +1,5 @@
 //! A ReAct agent: a chat model that calls tools until it can answer (the harness's
-//! `create_agent` loop, nothing else).
+//! `create_quantum_agent` loop, nothing else).
 //!
 //! The model is any OpenAI-compatible endpoint, configured from the environment (see
 //! `.env.example`). [`build_graph`] constructs the graph for a configured model.
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use quantum_agent_harness::agents::system_message;
 use quantum_agent_harness::prelude::*;
 use quantum_agent_harness::quantum_agent::errors::fail;
-use quantum_agent_harness::{AgentOpts, create_agent};
+use quantum_agent_harness::{AgentOpts, create_quantum_agent};
 use serde_json::{Map, Value, json};
 
 const SYSTEM_PROMPT: &str =
@@ -24,7 +24,7 @@ pub fn build_graph() -> Result<Graph, Fail> {
 
 /// The agent on any chat model (the test passes a scripted one).
 pub fn agent(model: Arc<dyn ChatModel>, model_info: ModelInfo) -> Result<Graph, Fail> {
-    create_agent(
+    create_quantum_agent(
         model,
         AgentOpts {
             system: Some(system_message(json!(SYSTEM_PROMPT))),

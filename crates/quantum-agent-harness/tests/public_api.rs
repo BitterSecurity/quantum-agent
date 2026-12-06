@@ -25,7 +25,7 @@ async fn reads_a_local_directory() -> Result<(), Fail> {
         ),
         json!("The launch is on Friday."),
     ]);
-    let agent = Arc::new(create_quantum_agent(
+    let agent = Arc::new(create_quantum_agent_preset(
         Arc::new(model),
         QuantumAgentOpts {
             backend: Some(Arc::new(FilesystemBackend::new(&dir, true))),

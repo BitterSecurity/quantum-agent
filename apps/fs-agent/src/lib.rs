@@ -1,5 +1,5 @@
 //! fs-agent: a read-only agent that answers questions about a local directory, built with
-//! `create_quantum_agent` the way `python/fs_agent.py` builds its twin with deepagents 0.7.41's
+//! `create_quantum_agent_preset` the way `python/fs_agent.py` builds its twin with deepagents 0.7.41's
 //! `create_deep_agent`: the same system prompt, `FilesystemBackend(virtual_mode=True)`, the same
 //! harness profile (the file tools `ls`, `read_file`, `glob`, `grep`; no `write_file`,
 //! `edit_file`, `delete`, `execute`, `task` or general-purpose sub-agent), `TodoListMiddleware`
@@ -130,7 +130,7 @@ pub fn agent_on(
         .unwrap_or_default()
         .to_string();
     let guard = Arc::new(RemainingStepsGuard::default());
-    let graph = create_quantum_agent(
+    let graph = create_quantum_agent_preset(
         model,
         QuantumAgentOpts {
             system_prompt: Some(prompt),

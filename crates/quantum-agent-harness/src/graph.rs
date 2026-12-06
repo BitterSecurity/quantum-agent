@@ -1,7 +1,5 @@
-//! `create_quantum_agent` (`deepagents/graph.py`, 0.7.41) for a `StateBackend` and an
-//! OpenAI-compatible model without a harness profile: the same middleware stacks, in the same
-//! order, for the main agent, the auto-added general-purpose sub-agent and declarative
-//! sub-agents.
+//! The preassembled agent. `create_quantum_agent_preset` installs file tools, a general-purpose
+//! sub-agent, and summarization. The caller may replace the backend and add middleware.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
@@ -11,7 +9,7 @@ use serde_json::json;
 
 use crate::agents::hitl::{HumanInTheLoopMiddleware, InterruptOn};
 use crate::agents::structured::ResponseFormat;
-use crate::agents::{AgentOpts, MiddlewareRef, ModelInfo, create_agent, system_message};
+use crate::agents::{AgentOpts, MiddlewareRef, ModelInfo, create_quantum_agent, system_message};
 use crate::backends::BackendRef;
 use crate::backends::state::StateBackend;
 use crate::middleware::async_subagents::{AsyncSubAgent, AsyncSubAgentMiddleware};
@@ -76,7 +74,7 @@ impl From<AsyncSubAgent> for SubAgent {
     }
 }
 
-/// `create_quantum_agent` keyword arguments.
+/// `create_quantum_agent_preset` keyword arguments.
 #[derive(Clone, Default)]
 pub struct QuantumAgentOpts {
     pub system_prompt: Option<String>,
@@ -149,7 +147,7 @@ fn sub_agent(
         mw.push(Arc::new(HumanInTheLoopMiddleware::new(io)));
     }
     mw.push(Arc::new(PassThrough("UnsupportedContentMiddleware")));
-    create_agent(
+    create_quantum_agent(
         model,
         AgentOpts {
             system: Some(system_message(json!(system_prompt))),
@@ -168,7 +166,8 @@ fn sub_agent(
     )
 }
 
-pub fn create_quantum_agent(
+/// Build the preassembled agent with file tools, a subagent, and summarization.
+pub fn create_quantum_agent_preset(
     model: Arc<dyn ChatModel>,
     opts: QuantumAgentOpts,
 ) -> Result<Graph, Fail> {
@@ -503,7 +502,7 @@ pub fn create_quantum_agent(
         });
     }
     verify_excluded_middleware_coverage(&profile, &main_matched)?;
-    create_agent(
+    create_quantum_agent(
         model,
         AgentOpts {
             system: Some(system_message(json!(final_system_prompt))),

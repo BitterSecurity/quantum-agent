@@ -13,11 +13,14 @@ pub use crate::backends::{
     Backend, BackendRef, CompositeBackend, FilesystemBackend, LocalShellBackend, SandboxBackend,
     SandboxTransport, StateBackend, StoreBackend,
 };
+pub use crate::browser::{BrowserCommand, BrowserTransport, browser_tool};
+pub use crate::middleware::filesystem::shell_tool;
 pub use crate::middleware::{
     AsyncSubAgent, AsyncSubAgentMiddleware, CompiledSubAgent, FilesystemMiddleware,
     FilesystemPermission, MemoryMiddleware, RubricMiddleware, SkillsMiddleware, SubAgent,
     SubAgentMiddleware, SummarizationMiddleware,
 };
 pub use crate::{
-    InterruptOn, ModelInfo, QuantumAgentOpts, TodoListMiddleware, create_quantum_agent, run_opts,
+    AgentOpts, InterruptOn, ModelInfo, QuantumAgentOpts, TodoListMiddleware, create_quantum_agent,
+    create_quantum_agent_preset, run_opts,
 };

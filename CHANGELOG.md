@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make `create_quantum_agent(model, AgentOpts)` the tool-free composition entry point. The former preassembled constructor is now `create_quantum_agent_preset(model, QuantumAgentOpts)`. Existing 0.0.1 callers must rename that constructor when moving to the unreleased source API.
+- Add opt-in core file tools, a shell tool for executing backends, and an application-owned browser tool.
 - Add pull request and `main` CI, contribution guidance, and a manual release procedure.
 
 ## 0.0.1 (2026-12-06)

@@ -66,7 +66,7 @@ pub struct CompiledSubAgent {
     pub graph: Arc<Graph>,
     /// `mode="fork"`: the sub-agent continues the parent's conversation.
     pub fork: bool,
-    /// A declarative spec (`create_quantum_agent` built its stack): a fork inherits private state
+    /// A declarative spec (`create_quantum_agent_preset` built its stack): a fork inherits private state
     /// too; a provided runnable is opaque.
     pub declarative: bool,
     /// A declarative fork's own `system_prompt`, delivered with the task.

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use quantum_agent_harness::agents::{Fut, HookOut};
 use quantum_agent_harness::prelude::*;
 use quantum_agent_harness::quantum_agent::pregel::Input;
-use quantum_agent_harness::{AgentOpts, Middleware, create_agent};
+use quantum_agent_harness::{AgentOpts, Middleware, create_quantum_agent};
 use serde_json::{Map, Value, json};
 
 struct ProtectedPin {
@@ -66,7 +66,7 @@ impl Middleware for ProtectedPin {
 #[tokio::test]
 async fn protected_state_rejects_external_input_but_accepts_middleware_update() -> Result<(), Fail>
 {
-    let protected = Arc::new(create_agent(
+    let protected = Arc::new(create_quantum_agent(
         Arc::new(GenericFakeChatModel::new([
             json!("done"),
             json!("done again"),
@@ -100,7 +100,7 @@ async fn protected_state_rejects_external_input_but_accepts_middleware_update() 
     .await?;
     assert_eq!(resumed.value["workflow_snapshot"], "trusted");
 
-    let default = Arc::new(create_agent(
+    let default = Arc::new(create_quantum_agent(
         Arc::new(GenericFakeChatModel::new([json!("done")])),
         AgentOpts {
             middleware: vec![Arc::new(ProtectedPin { omit: false })],
@@ -114,7 +114,7 @@ async fn protected_state_rejects_external_input_but_accepts_middleware_update() 
 
 #[test]
 fn unknown_input_exclusion_fails_graph_creation() {
-    let graph = create_agent(
+    let graph = create_quantum_agent(
         Arc::new(GenericFakeChatModel::new([json!("unused")])),
         AgentOpts {
             middleware: vec![Arc::new(UnknownInputKey)],

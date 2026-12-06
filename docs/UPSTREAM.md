@@ -6,7 +6,7 @@ This table maps public names in [Deep Agents 0.7.41](https://github.com/langchai
 
 | Python | Rust |
 |---|---|
-| `create_deep_agent(model, tools, *, system_prompt, middleware, subagents, ...)` | `create_quantum_agent(model, QuantumAgentOpts { ... })` |
+| `create_deep_agent(model, tools, *, system_prompt, middleware, subagents, ...)` | `create_quantum_agent_preset(model, QuantumAgentOpts { ... })` |
 | `AsyncSubAgent`, `AsyncSubAgentMiddleware` | Same names in `middleware::async_subagents` |
 | `CompiledSubAgent`, `SubAgent`, `SubAgentMiddleware` | Same names in `middleware::subagents`; `SubAgent` is defined in `graph` |
 | `FilesystemMiddleware`, `FilesystemPermission` | Same names in `middleware::filesystem` and `middleware::permissions` |
@@ -36,7 +36,7 @@ This table maps public names in [Deep Agents 0.7.41](https://github.com/langchai
 
 ## `langchain.agents`
 
-`quantum_agent_harness::agents` contains `create_agent`, `AgentOpts`, the `Middleware` trait, `TodoListMiddleware`, `HumanInTheLoopMiddleware`, `ModelCallLimitMiddleware`, and structured output support. Deep Agents 0.7.41 does not enable `TodoListMiddleware` by default. Add it through `QuantumAgentOpts::middleware` to enable `write_todos`.
+`quantum_agent_harness::agents` contains `create_quantum_agent`, `AgentOpts`, the `Middleware` trait, `TodoListMiddleware`, `HumanInTheLoopMiddleware`, `ModelCallLimitMiddleware`, and structured output support. `create_quantum_agent` starts with no tools or middleware. The preassembled `create_quantum_agent_preset` does not enable `TodoListMiddleware` by default. Add it through `QuantumAgentOpts::middleware` to enable `write_todos`.
 
 ## Model and execution
 

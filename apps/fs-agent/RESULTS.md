@@ -1,6 +1,6 @@
 # File agent comparison with Deep Agents 0.7.41
 
-This historical comparison, recorded in December 2026, used two agents over the same local directory. The Rust app used `create_quantum_agent` and `FilesystemBackend`. The Python app used Deep Agents 0.7.41. Both received the same prompts, tools, and model responses for eight file-reading tasks.
+This historical comparison, recorded in December 2026, used two agents over the same local directory. The Rust app used the constructor now named `create_quantum_agent_preset` and `FilesystemBackend`. The Python app used Deep Agents 0.7.41. Both received the same prompts, tools, and model responses for eight file-reading tasks.
 
 The app was later moved into this repository and changed from manually ported file tools to `FilesystemBackend`. The timing data below predates that move. The offline request replay still compares the current app with the recorded Python requests. No new performance measurement was made after the move.
 

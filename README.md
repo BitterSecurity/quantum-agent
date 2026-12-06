@@ -1,25 +1,34 @@
 # Quantum Agent Harness
 
-Quantum Agent Harness is a Rust library for building agents on [Quantum Agent](https://github.com/BitterSecurity/quantum-agent). `create_quantum_agent` combines file tools, subagents, and summarization. Add `TodoListMiddleware` through `QuantumAgentOpts::middleware` when the agent needs the `write_todos` planning tool.
+Quantum Agent Harness adds tools and middleware to [Quantum Agent](https://github.com/BitterSecurity/quantum-agent). `create_quantum_agent` builds a model loop from the parts you provide. It starts with no tools. Add file, shell, or browser tools when the application needs them.
+
+You can also build a graph directly and use Harness tools in its nodes. The [Quantum Agent graph example](https://github.com/BitterSecurity/quantum-agent/blob/main/examples/src/bin/graph_api.rs) shows typed state, nodes, and conditional edges.
+
+`create_quantum_agent_preset` is a preassembled example with file tools, subagents, and summarization. Add `TodoListMiddleware` through `QuantumAgentOpts::middleware` when that example needs a `write_todos` planning tool.
 
 Its agent design was inspired by [Deep Agents](https://github.com/langchain-ai/deepagents). [PROVENANCE.md](PROVENANCE.md) records the code origins and attribution.
 
-Install the crates.io package with Rust 1.100 or later.
+Use Rust 1.100 or later. The API below is available from this repository. The
+published crates.io `0.0.1` still has the previous constructor names. A new
+crate version will be chosen and published in a separate release.
 
 ## Install
 
-Add the harness to your `Cargo.toml`. The crate re-exports its Quantum Agent dependencies as `quantum_agent_harness::quantum_agent` and `quantum_agent_harness::quantum_agent_llm`.
+Add the Git source to your `Cargo.toml` until the next release. Pin a commit
+with `rev` for production use. The crate re-exports its Quantum Agent
+dependencies as `quantum_agent_harness::quantum_agent` and
+`quantum_agent_harness::quantum_agent_llm`.
 
 ```toml
 [dependencies]
-quantum-agent-harness = "=0.0.1"
+quantum-agent-harness = { git = "https://github.com/BitterSecurity/quantum-agent-harness", branch = "main" }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-## Read local notes
+## Read local notes with a composed agent
 
-This example uses `FilesystemBackend` to expose the `./notes` directory as `/` inside the agent's file tools. Configure an OpenAI-compatible model endpoint and place its API key in a local file.
+This example adds only `read_file`, `edit_file`, and `write_file`. `FilesystemBackend` exposes `./notes` as `/` inside those tools. Configure an OpenAI-compatible model endpoint and place its API key in a local file.
 
 ```rust
 use std::sync::Arc;
@@ -34,9 +43,13 @@ async fn main() -> Result<(), Fail> {
     )?);
     let agent = Arc::new(create_quantum_agent(
         model.clone(),
-        QuantumAgentOpts {
-            system_prompt: Some("You answer questions about the user's notes. Read the files before you answer.".into()),
-            backend: Some(Arc::new(FilesystemBackend::new("./notes", true))),
+        AgentOpts {
+            system: Some(quantum_agent_harness::agents::system_message(json!(
+                "Answer questions about the user's notes. Read the files before answering."
+            ))),
+            middleware: vec![Arc::new(FilesystemMiddleware::core(Arc::new(
+                FilesystemBackend::new("./notes", true),
+            )))],
             model_info: ModelInfo::openai(&model, None),
             ..Default::default()
         },
@@ -50,13 +63,23 @@ async fn main() -> Result<(), Fail> {
 }
 ```
 
-`model_info` supplies the model name, provider, and profile used for harness profiles and summarization budgets. Use `ModelInfo::default()` or fill its fields explicitly for another `ChatModel`, such as `GenericFakeChatModel`. For long runs, use `run_opts()` to raise the recursion limit and `quantum_agent::pregel::invoke` for checkpointing and streaming.
+`model_info` supplies the model name, provider, and profile used by middleware. Use `ModelInfo::default()` or fill its fields explicitly for another `ChatModel`, such as `GenericFakeChatModel`. For long runs, use `run_opts()` to raise the recursion limit and `quantum_agent::pregel::invoke` for checkpointing and streaming.
 
-The [`consumer/`](consumer/) project runs the same example against recorded model responses without a network connection. Run `cargo run --bin notes` from that directory. For a live model, set `QAH_LLM_ENV` to a file containing `QAH_LLM_BASE_URL`, `QAH_LLM_MODEL`, and `QAH_LLM_KEY_FILE`, then run `cargo run --bin notes -- --live`.
+To add shell access, create an executing backend and add `shell_tool(backend)?` to `AgentOpts::tools`. `LocalShellBackend` runs commands on the host and does not isolate them. The application must enforce its sandbox and command permissions. `FilesystemMiddleware::with_permissions` applies only to file tools, even when the shell tool uses the same backend.
+
+To add browser access, implement `BrowserTransport` for an application-owned session and pass `browser_tool(transport)` in `AgentOpts::tools`. The `browser` tool supports `navigate`, `snapshot`, `click`, and `type_text`. The transport controls credentials, allowed URLs, session isolation, and approvals. The harness limits each model-visible browser result to 16,384 characters. Neither browser nor shell is enabled by `create_quantum_agent` unless you add it.
+
+Add planning, skills, or subagents through `AgentOpts::middleware`. Add your own `MiddlewareRef` to the same vector, and add your own `ToolRef` to `AgentOpts::tools`. Web search and MCP tools are not installed automatically.
+
+The [react-agent template](templates/react-agent/src/lib.rs) registers Rust functions with `tool_fn`. The [custom graph test](crates/quantum-agent-harness/tests/minimal_composition.rs) builds a `StateGraph` and passes it as `SubAgent { runnable: Some(graph), .. }`. That graph must expose a `messages` state channel so its result can return to the parent agent.
+
+For the preassembled example, call `create_quantum_agent_preset(model, QuantumAgentOpts { backend: Some(backend), ..Default::default() })`. This example includes the full file-tool set and a general-purpose subagent.
+
+The [`consumer/`](consumer/) project runs the preassembled notes example against recorded model responses without a network connection. Run `cargo run --bin notes` from that directory. For a live model, set `QAH_LLM_ENV` to a file containing `QAH_LLM_BASE_URL`, `QAH_LLM_MODEL`, and `QAH_LLM_KEY_FILE`, then run `cargo run --bin notes -- --live`.
 
 ## Remote sandbox backend
 
-`SandboxBackend` provides file tools through a platform-specific `SandboxTransport`. Implement the sandbox ID and asynchronous `execute`, `upload_files`, and `download_files` methods, then pass the backend through `QuantumAgentOpts::backend`. The transport returns failures for individual files.
+`SandboxBackend` provides file tools through a platform-specific `SandboxTransport`. Implement the sandbox ID and asynchronous `execute`, `upload_files`, and `download_files` methods. Use that backend with `FilesystemMiddleware::core`, or pass it through `QuantumAgentOpts::backend` for the preset. The transport returns failures for individual files.
 
 The backend runs file operations inside the sandbox. Its image needs Python 3, a POSIX shell, `grep`, and `head`. Some searches use `rg` when available. The host that supplies the transport controls authentication, execution permissions, and file access. Search operations have time and result limits. Binary reads preserve media type information for image, audio, and file content blocks. Video frame extraction is not implemented.
 
@@ -66,9 +89,9 @@ The [`templates/`](templates/) directory contains standalone Rust projects. Copy
 
 | Template | Contents |
 |---|---|
-| `deep-agent` | `create_quantum_agent` with `TodoListMiddleware`, file tools, and subagents |
-| `agent` | `create_quantum_agent` with file tools, subagents, and sample arithmetic tools |
-| `react-agent` | `create_agent` with an arithmetic tool loop |
+| `deep-agent` | `create_quantum_agent_preset` with `TodoListMiddleware`, file tools, and subagents |
+| `agent` | `create_quantum_agent_preset` with file tools, subagents, and sample arithmetic tools |
+| `react-agent` | `create_quantum_agent` with an arithmetic tool loop |
 
 ```sh
 git clone https://github.com/BitterSecurity/quantum-agent-harness

@@ -55,10 +55,10 @@ fn documented_paths_exist() {
     ];
     assert!(types.iter().all(|t| !t.is_empty()));
     let _ = (
-        h::create_quantum_agent,
+        h::create_quantum_agent_preset,
         h::run_opts,
         h::register_harness_profile,
-        h::agents::create_agent,
+        h::agents::create_quantum_agent,
         h::middleware::default_summary_prompt,
         h::backends::DEFAULT_EXECUTE_TIMEOUT,
         h::middleware::GRADER_SYSTEM_PROMPT,

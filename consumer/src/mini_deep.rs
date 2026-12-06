@@ -8,7 +8,7 @@ pub const TASK: &str = "Write a haiku about Rust's borrow checker to /haiku.md. 
 const PROMPT: &str = "Plan multi-step work with write_todos and keep the list current. Keep work products in files. Delegate self-contained jobs with the task tool; the subagent shares your files. Finish with a one-sentence summary.";
 
 pub fn agent(model: Arc<dyn ChatModel>) -> Result<Arc<Graph>, Fail> {
-    Ok(Arc::new(create_quantum_agent(
+    Ok(Arc::new(create_quantum_agent_preset(
         model,
         QuantumAgentOpts {
             system_prompt: Some(PROMPT.into()),

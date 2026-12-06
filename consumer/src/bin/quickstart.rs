@@ -10,9 +10,13 @@ async fn main() -> Result<(), Fail> {
     )?);
     let agent = Arc::new(create_quantum_agent(
         model.clone(),
-        QuantumAgentOpts {
-            system_prompt: Some("You answer questions about the user's notes. Read the files before you answer.".into()),
-            backend: Some(Arc::new(FilesystemBackend::new("./notes", true))),
+        AgentOpts {
+            system: Some(quantum_agent_harness::agents::system_message(json!(
+                "Answer questions about the user's notes. Read the files before answering."
+            ))),
+            middleware: vec![Arc::new(FilesystemMiddleware::core(Arc::new(
+                FilesystemBackend::new("./notes", true),
+            )))],
             model_info: ModelInfo::openai(&model, None),
             ..Default::default()
         },

@@ -1,5 +1,5 @@
 //! `RubricMiddleware` (`deepagents/middleware/rubric.py`): when the agent would finish, a grader
-//! sub-agent (`create_agent` with `response_format=GraderResponse`) checks the transcript
+//! sub-agent (`create_quantum_agent` with `response_format=GraderResponse`) checks the transcript
 //! against the caller's `rubric`; a `needs_revision` verdict injects the feedback as a
 //! `HumanMessage` and jumps back to the model, until `satisfied`/`failed` or `max_iterations`.
 //!
@@ -16,7 +16,8 @@ use serde_json::{Map, Value, json};
 use crate::agents::messages::{msg_list, with_notification};
 use crate::agents::structured::{ResponseFormat, SchemaSpec, supports_provider_strategy};
 use crate::agents::{
-    AgentOpts, Fut, HookOut, Middleware, MiddlewareRef, ModelInfo, create_agent, system_message,
+    AgentOpts, Fut, HookOut, Middleware, MiddlewareRef, ModelInfo, create_quantum_agent,
+    system_message,
 };
 use quantum_agent::errors::fail;
 use quantum_agent::graph::{SubCheckpointer, subgraph};
@@ -37,7 +38,7 @@ const TERMINAL: [&str; 4] = [
 ];
 
 /// `GraderResponse.__doc__` (Python 3.12 keeps the indentation): the output tool's description.
-const GRADER_RESPONSE_DOC: &str = "Structured output the grader sub-agent must emit.\n\n    Passed as `response_format=GraderResponse` to `create_agent` so the\n    underlying provider's structured output strategy is auto-selected.\n    ";
+const GRADER_RESPONSE_DOC: &str = "Structured output the grader sub-agent must emit.\n\n    Passed as `response_format=GraderResponse` to `create_quantum_agent` so the\n    underlying provider's structured output strategy is auto-selected.\n    ";
 
 /// Called with each evaluation (`on_evaluation=`).
 pub type OnEvaluation = Arc<dyn Fn(&Value) + Send + Sync>;
@@ -482,7 +483,7 @@ impl RubricMiddleware {
         if let Some(g) = self.grader.get() {
             return Ok(g.clone());
         }
-        let g = create_agent(
+        let g = create_quantum_agent(
             self.model.clone(),
             AgentOpts {
                 system: Some(system_message(json!(self.system_prompt))),

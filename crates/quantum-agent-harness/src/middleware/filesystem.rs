@@ -43,6 +43,7 @@ const GLOB_PATTERN_DESCRIPTION: &str = "Glob pattern to match files (e.g., '*.py
 const GLOB_TRUNCATION_NOTE: &str = "Note: the search stopped early because it hit its time or size limit. The paths above are valid but incomplete. Narrow the search (a more specific pattern or a narrower path) to see the rest.";
 const GREP_TRUNCATION_NOTE: &str = "Note: the search stopped early (it hit its time limit or the maximum match count). The matches above are valid but incomplete. Narrow the search (a more specific pattern or a narrower path), or raise max_count, to see the rest.";
 const READ_FILE_TRUNCATION_MSG: &str = "[Output was truncated due to size limits. The file content is very large. Consider reformatting the file to make it easier to navigate. For example, if this is JSON, use execute(command='jq . {file_path}') to pretty-print it with line breaks. For other formats, you can use appropriate formatting tools to split long lines.]";
+const CORE_READ_FILE_TRUNCATION_MSG: &str = "[Output was truncated due to size limits. Read a smaller section with offset and limit. For long lines, use a formatter if your application provides one.]";
 const NO_LINES_REQUESTED_WARNING: &str = "System reminder: no lines were read because `limit` was {limit}. The file was not inspected and may have contents; retry with `limit` >= 1 to read it.";
 const GREP_LINE_CHAR_LIMIT: usize = 2000;
 const NUM_CHARS_PER_TOKEN: usize = 4;
@@ -168,12 +169,13 @@ fn truncate_paginated_read(
     r: &ReadResult,
     token_limit: usize,
     notices: &[String],
+    truncation_note: &str,
 ) -> String {
     let result = assemble_read(body, &window_fields(r), notices);
     if token_limit == 0 || plen(&result) < NUM_CHARS_PER_TOKEN * token_limit {
         return result;
     }
-    let msg = READ_FILE_TRUNCATION_MSG.replace("{file_path}", file_path);
+    let msg = truncation_note.replace("{file_path}", file_path);
     let threshold = NUM_CHARS_PER_TOKEN * token_limit;
     let mut notes = notices.to_vec();
     notes.push(msg);
@@ -310,6 +312,14 @@ pub fn fs_tools(backend: BackendRef) -> Vec<ToolRef> {
 /// The filesystem tools enforcing `permissions` (deny rules refuse the call; denied results are
 /// dropped from `ls` / `glob` / `grep`).
 pub fn fs_tools_with(backend: BackendRef, rules: perm::Rules) -> Vec<ToolRef> {
+    fs_tools_with_note(backend, rules, READ_FILE_TRUNCATION_MSG)
+}
+
+fn fs_tools_with_note(
+    backend: BackendRef,
+    rules: perm::Rules,
+    truncation_note: &'static str,
+) -> Vec<ToolRef> {
     let token_limit = 20000usize;
     let (r0, r1, r2, r3, r4, r5, r6) = (
         rules.clone(),
@@ -408,7 +418,7 @@ pub fn fs_tools_with(backend: BackendRef, rules: perm::Rules) -> Vec<ToolRef> {
                     r
                 };
                     let notices = if offset < 0 { vec![format!("[Requested offset {offset} is before the start of the file; read from line 1 instead.]")] } else { Vec::new() };
-                    Ok(finish(cx, ok(truncate_paginated_read(&body, &p, &r, token_limit, &notices), &id, "read_file")))
+                    Ok(finish(cx, ok(truncate_paginated_read(&body, &p, &r, token_limit, &notices, truncation_note), &id, "read_file")))
                 }
             },
         )
@@ -977,9 +987,19 @@ async fn intercept_large(
     }
 }
 
+/// File tools exposed by [`FilesystemMiddleware`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FileToolSet {
+    /// Read, edit, and write files. Add [`shell_tool`] separately when needed.
+    Core,
+    /// The complete tool set used by the preassembled agent.
+    Full,
+}
+
 /// `FilesystemMiddleware(backend=…)`.
 pub struct FilesystemMiddleware {
     pub backend: BackendRef,
+    tool_set: FileToolSet,
     /// `tool_token_limit_before_evict` (default 20,000; `None` disables eviction).
     pub tool_token_limit_before_evict: Option<usize>,
     /// `custom_tool_descriptions` (e.g. a harness profile's `tool_description_overrides`).
@@ -992,22 +1012,46 @@ impl FilesystemMiddleware {
     pub fn new(backend: BackendRef) -> Self {
         FilesystemMiddleware {
             backend,
+            tool_set: FileToolSet::Full,
             tool_token_limit_before_evict: Some(20000),
             custom_tool_descriptions: Vec::new(),
             permissions: Arc::new(Vec::new()),
         }
     }
+
+    /// Expose only `read_file`, `edit_file`, and `write_file`.
+    pub fn core(backend: BackendRef) -> Self {
+        let mut middleware = Self::new(backend);
+        middleware.tool_set = FileToolSet::Core;
+        middleware
+    }
+}
+
+/// Opt into the `execute` shell tool with an executing backend.
+pub fn shell_tool(backend: BackendRef) -> Result<ToolRef, Fail> {
+    if !backend.supports_execution() {
+        return Err(fail(
+            "ValueError",
+            "The shell tool requires a backend that supports command execution.",
+        ));
+    }
+    Ok(crate::agents::with_description(
+        execute_tool(backend),
+        "Run a shell command through the application's backend. The application must enforce any required permissions and isolation. Output includes the exit code and may be truncated.".into(),
+    ))
 }
 
 /// The `files` channel (`DeltaChannel(_file_data_delta_reducer, snapshot_frequency=50)`).
 impl FilesystemMiddleware {
-    /// `_set_permissions`: rules can't cover an executing backend (no `execute` permissions),
-    /// unless every rule path is under a composite route.
+    /// Apply file permissions. With nonempty unscoped rules, the full tool set rejects an
+    /// executing backend because file rules cannot restrict `execute`. The core set does not
+    /// include `execute`; its file rules do not restrict a separately registered shell tool.
     pub fn with_permissions(
         mut self,
         rules: Vec<perm::FilesystemPermission>,
     ) -> Result<Self, Fail> {
-        if !rules.is_empty()
+        if self.tool_set == FileToolSet::Full
+            && !rules.is_empty()
             && self.backend.supports_execution()
             && !perm::all_paths_scoped_to_routes(&rules, &self.backend.route_prefixes())
         {
@@ -1050,8 +1094,17 @@ impl Middleware for FilesystemMiddleware {
         "FilesystemMiddleware".into()
     }
     fn tools(&self) -> Vec<ToolRef> {
-        let mut t = fs_tools_with(self.backend.clone(), self.permissions.clone());
-        t.push(execute_tool(self.backend.clone()));
+        let note = match self.tool_set {
+            FileToolSet::Core => CORE_READ_FILE_TRUNCATION_MSG,
+            FileToolSet::Full => READ_FILE_TRUNCATION_MSG,
+        };
+        let mut t = fs_tools_with_note(self.backend.clone(), self.permissions.clone(), note);
+        match self.tool_set {
+            FileToolSet::Core => {
+                t.retain(|tool| matches!(tool.name(), "read_file" | "edit_file" | "write_file"))
+            }
+            FileToolSet::Full => t.push(execute_tool(self.backend.clone())),
+        }
         // `custom_tool_descriptions`: replace a tool's default description
         t.into_iter()
             .map(|tool| match self.custom(tool.name()) {
@@ -1077,7 +1130,7 @@ impl Middleware for FilesystemMiddleware {
     ) -> crate::agents::Fut<'a, Result<ModelResult, Fail>> {
         // `_filter_unsupported_tools_and_apply_prompt`: without execution `execute` is not offered;
         // with it, grep points at `rg` and execute's search guidance follows the visible tools
-        if !self.backend.supports_execution() {
+        if self.tool_set == FileToolSet::Full && !self.backend.supports_execution() {
             req.tools.retain(|t| t.name() != "execute");
         } else {
             let names: Vec<String> = req.tools.iter().map(|t| t.name().to_string()).collect();
@@ -1095,7 +1148,10 @@ impl Middleware for FilesystemMiddleware {
                     {
                         crate::agents::with_description(t.clone(), grep_description_with_execute())
                     }
-                    "execute" if self.custom("execute").is_none() => {
+                    "execute"
+                        if self.custom("execute").is_none()
+                            && t.description() == execute_description(true, true) =>
+                    {
                         crate::agents::with_description(t.clone(), execute_description(g, gl))
                     }
                     _ => t.clone(),

@@ -1,6 +1,6 @@
 //! Harness profiles (`deepagents/profiles/harness/harness_profiles.py`,
 //! `deepagents/_excluded_middleware.py`, `deepagents/middleware/_tool_exclusion.py`): per-model
-//! runtime adjustments `create_quantum_agent` applies once the model is built — prompt overlay,
+//! runtime adjustments `create_quantum_agent_preset` applies once the model is built — prompt overlay,
 //! tool description overrides, excluded tools and middleware, extra middleware, and edits to the
 //! auto-added general-purpose sub-agent — kept in a registry keyed by `provider` or
 //! `provider:model`.

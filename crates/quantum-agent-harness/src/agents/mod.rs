@@ -1,13 +1,6 @@
-//! `langchain.agents.create_agent` (langchain 1.5.2) on QuantumAgent: a model node and a tools
-//! node in a loop, with middleware hooks. Middleware may add tools and state channels, run as
-//! graph nodes (`<name>.before_agent`, `<name>.after_model`, `<name>.after_agent`), wrap every
-//! model call (`wrap_model_call`, first middleware outermost) and every tool call
-//! (`wrap_tool_call`). The graph shape, node names, routing and the model request follow
-//! `langchain/agents/factory.py`.
-//!
-//! This module is the part of langchain v1 deepagents needs (agent factory, middleware hooks,
-//! `TodoListMiddleware`, `HumanInTheLoopMiddleware`, message and token helpers). It depends on
-//! nothing else in the crate so it can move to langchain-rs unchanged.
+//! A model and tool loop on Quantum Agent. The caller selects every tool and middleware.
+//! Middleware can add tools and state channels, run hooks as graph nodes, and wrap model or
+//! tool calls. The graph shape and middleware hooks were inspired by LangChain's agent factory.
 
 pub mod hitl;
 pub mod limits;
@@ -442,7 +435,7 @@ impl Base {
     }
 }
 
-/// `create_agent` options.
+/// `create_quantum_agent` options.
 #[derive(Clone, Default)]
 pub struct AgentOpts {
     /// `system_prompt`: a system message dict (`SystemMessage(content=…)`).
@@ -462,7 +455,7 @@ pub struct AgentOpts {
     pub model_info: ModelInfo,
 }
 
-/// What `create_agent` and middleware read off the model object besides calling it.
+/// What `create_quantum_agent` and middleware read off the model object besides calling it.
 #[derive(Clone, Default)]
 pub struct ModelInfo {
     /// `model_name` / `model` / `model_id`.
@@ -739,9 +732,8 @@ fn add_middleware_edge(
     Ok(())
 }
 
-/// `create_agent(model, tools, system_prompt=…, middleware=…, response_format=…, name=…)`: the
-/// compiled graph.
-pub fn create_agent(model: Arc<dyn ChatModel>, opts: AgentOpts) -> Result<Graph, Fail> {
+/// Build a model loop from the supplied tools and middleware. Both are empty by default.
+pub fn create_quantum_agent(model: Arc<dyn ChatModel>, opts: AgentOpts) -> Result<Graph, Fail> {
     let mw = opts.middleware.clone();
     // response format: a bare schema is `AutoStrategy`, set up as a `ToolStrategy` upfront
     let setup: Option<ToolStrategy> = match &opts.response_format {

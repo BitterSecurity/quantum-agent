@@ -14,7 +14,7 @@ pub mod summarization;
 
 pub use crate::graph::SubAgent;
 pub use async_subagents::{AsyncSubAgent, AsyncSubAgentMiddleware};
-pub use filesystem::FilesystemMiddleware;
+pub use filesystem::{FilesystemMiddleware, shell_tool};
 pub use memory::MemoryMiddleware;
 pub use patch_tool_calls::PatchToolCallsMiddleware;
 pub use permissions::FilesystemPermission;

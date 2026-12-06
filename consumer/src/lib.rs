@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub const QUESTION: &str = "When is the launch, who owns it, and what blocks it? Answer from the notes in the workspace.";
 
 pub async fn ask(model: Arc<dyn ChatModel>, info: ModelInfo, notes: &Path) -> Result<Vec<Value>, Fail> {
-    let agent = Arc::new(create_quantum_agent(
+    let agent = Arc::new(create_quantum_agent_preset(
         model,
         QuantumAgentOpts {
             system_prompt: Some("You answer questions about the user's notes. Read the files before you answer.".into()),

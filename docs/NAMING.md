@@ -7,7 +7,7 @@ The Rust library uses Quantum Agent names for its public API. It retains upstrea
 | Upstream name | Rust name |
 |---|---|
 | `deepagents` package | `quantum-agent-harness` crate |
-| `create_deep_agent` | `create_quantum_agent` |
+| `create_deep_agent` | `create_quantum_agent_preset` |
 | `DeepAgentOpts` | `QuantumAgentOpts` |
 | `DEEPAGENTS_DEFAULT_SUMMARY_PROMPT` | `default_summary_prompt()` |
 | `middleware::misc` | `middleware::patch_tool_calls` |

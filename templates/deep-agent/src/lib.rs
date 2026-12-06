@@ -1,4 +1,4 @@
-//! An agent for multi-step work (`create_quantum_agent` with [`TodoListMiddleware`]): it plans
+//! An agent for multi-step work (`create_quantum_agent_preset` with [`TodoListMiddleware`]): it plans
 //! with a todo list (`write_todos`), keeps notes and drafts in a file system kept in the graph
 //! state (`ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`) and hands
 //! subtasks to a general-purpose sub-agent (`task`).
@@ -25,7 +25,7 @@ pub fn build_graph() -> Result<Graph, Fail> {
 
 /// The agent on any chat model (the test passes a scripted one).
 pub fn agent(model: Arc<dyn ChatModel>, model_info: ModelInfo) -> Result<Graph, Fail> {
-    create_quantum_agent(
+    create_quantum_agent_preset(
         model,
         QuantumAgentOpts {
             system_prompt: Some(SYSTEM_PROMPT.into()),

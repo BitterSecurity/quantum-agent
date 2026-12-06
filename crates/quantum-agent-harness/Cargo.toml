@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Rust agent library with file tools and subagents on Quantum Agent"
+description = "Rust agent library with opt-in tools and middleware on Quantum Agent"
 
 [dependencies]
 quantum-agent = { workspace = true }

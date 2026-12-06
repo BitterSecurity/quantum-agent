@@ -1,5 +1,5 @@
 //! `langchain.agents.structured_output` (langchain 1.5.2): the `response_format` strategies of
-//! `create_agent` (`ToolStrategy`, `ProviderStrategy`, `AutoStrategy`), the artificial output
+//! `create_quantum_agent` (`ToolStrategy`, `ProviderStrategy`, `AutoStrategy`), the artificial output
 //! tool a `ToolStrategy` binds, and the structured-output errors.
 //!
 //! A schema is a JSON schema. Upstream also takes Pydantic models, dataclasses and `TypedDict`s

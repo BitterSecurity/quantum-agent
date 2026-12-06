@@ -1,4 +1,4 @@
-//! A general agent (`create_quantum_agent`): a chat model with your tools, a file system kept in
+//! A general agent (`create_quantum_agent_preset`): a chat model with your tools, a file system kept in
 //! the graph state (`ls`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`), a
 //! general-purpose sub-agent (`task`) and context summarization.
 //!
@@ -23,7 +23,7 @@ pub fn build_graph() -> Result<Graph, Fail> {
 
 /// The agent on any chat model (the test passes a scripted one).
 pub fn agent(model: Arc<dyn ChatModel>, model_info: ModelInfo) -> Result<Graph, Fail> {
-    create_quantum_agent(
+    create_quantum_agent_preset(
         model,
         QuantumAgentOpts {
             system_prompt: Some(SYSTEM_PROMPT.into()),

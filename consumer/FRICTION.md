@@ -8,7 +8,7 @@ The `consumer/` project exercises the library through its public API. These are 
 | Prelude | The prelude exports `GenericFakeChatModel`, message helpers, and `ToolCall` for offline examples. |
 | Async model return type | Custom `ChatModel::invoke` implementations use `quantum_agent::checkpoint::value::BoxFut`. |
 | Model metadata | Supply `QuantumAgentOpts::model_info` to enable profile selection and summarization budgets. Use `ModelInfo::openai(&model, None)` for `ChatOpenAi` or fill `ModelInfo` for another model. |
-| Graph execution | Wrap the `Graph` from `create_quantum_agent` in `Arc` before calling `invoke`. |
+| Graph execution | Wrap the `Graph` from `create_quantum_agent` or `create_quantum_agent_preset` in `Arc` before calling `invoke`. |
 | Filesystem mode | `FilesystemBackend::new(root, true)` uses a virtual root. The second argument is an unnamed Boolean. |
 | Planning | This library requires explicit `TodoListMiddleware` to provide `write_todos`, as Deep Agents 0.7.41 does. |
 
