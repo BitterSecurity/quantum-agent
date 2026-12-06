@@ -1,0 +1,11 @@
+QuantumAgent harness
+Copyright (c) 2026 QuantumAgent authors
+
+This product is a Rust port of deepagents 0.7.41 (https://github.com/langchain-ai/deepagents),
+Copyright (c) LangChain, Inc., released under the MIT License (see LICENSE).
+
+It runs on Quantum Agent (https://github.com/BitterSecurity/quantum-agent), a Rust agent runtime framework.
+
+The comparison fixture in apps/fs-agent/tasks/fixture is derived from python-dotenv 1.1.1.
+Its BSD-3-Clause copyright notice and redistribution conditions are preserved in the fixture's LICENSE.
+PROVENANCE.md identifies the public upstream projects.

@@ -1,0 +1,1233 @@
+{
+  "model_info": {
+    "name": "glm-5.3-flash",
+    "provider": "openai",
+    "profile": null,
+    "openai_compatible": true,
+    "max_output_tokens": null
+  },
+  "calls": [
+    {
+      "request": {
+        "messages": [
+          {
+            "type": "system",
+            "content": "You answer questions about the user's notes. Read the files before you answer.",
+            "additional_kwargs": {},
+            "response_metadata": {}
+          },
+          {
+            "type": "human",
+            "content": "When is the launch, who owns it, and what blocks it? Answer from the notes in the workspace.",
+            "response_metadata": {},
+            "additional_kwargs": {}
+          }
+        ],
+        "tools": [
+          {
+            "name": "ls",
+            "description": "Lists all files in a directory.\n\nThis is useful for exploring the filesystem and finding the right file to read or edit.\nYou should almost ALWAYS use this tool before using the read_file or edit_file tools.",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "description": "Absolute path to the directory to list. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "title": "LsSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Reads a file from the filesystem. Assume any path the user provides is valid; reading a missing file returns an error.\n\nUsage:\n- By default, it reads up to 100 lines starting from the beginning of the file. Use `offset`/`limit` to page through large files instead of reading them whole.\n- A status header, `@@ field | field | ... @@`, sits above the file content, and every line after it is verbatim file content. When content is truncated, there may be an explanation before the header. Never include the header when editing.\n- Speculatively batch multiple `read_file` calls in one response when several files may be useful.\n- An empty file returns a system-reminder warning in place of contents.\n- Large tool results may be offloaded to a file; the tool message gives the path. Read that path here, paging with `offset`/`limit`.\n- Images (`.png`, `.jpg`, etc.), audio, video, and PDFs return multimodal content blocks (https://docs.langchain.com/oss/python/langchain/messages#multimodal).\n- For images and PDFs, pagination via `offset`/`limit` is text-only - supply `file_path` only\n- Always read a file before editing it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to read. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "offset": {
+                  "default": 0,
+                  "description": "Line number to start reading from (0-indexed). Use for pagination of large files.",
+                  "type": "integer"
+                },
+                "limit": {
+                  "default": 100,
+                  "description": "Maximum number of lines to read. Use for pagination of large files.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "ReadFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "write_file",
+            "description": "Writes content to a file. Creates the file if it does not exist; replaces it entirely if it does.\n\nUsage:\n- Use this tool when you intend to create a new file or replace the whole file. You do not need to read the file first.\n- Prefer to edit existing files (with the edit_file tool) over creating new ones when possible.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path where the file should be written. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "content": {
+                  "description": "The text content to write to the file. This parameter is required.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path",
+                "content"
+              ],
+              "title": "WriteFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "edit_file",
+            "description": "Performs exact string replacements in files.\n\nUsage:\n- You must read the file before editing.\n- Preserve the exact source indentation from the read output, and never include the read status header in old_string or new_string.\n- Prefer editing an existing file over creating a new one.\n- Only use emojis if the user explicitly requests it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to edit. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "old_string": {
+                  "description": "The exact text to find and replace. Must be unique in the file unless replace_all is True.",
+                  "type": "string"
+                },
+                "new_string": {
+                  "description": "The text to replace old_string with. Must be different from old_string.",
+                  "type": "string"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If True, replace all occurrences of old_string. If False (default), old_string must be unique.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "file_path",
+                "old_string",
+                "new_string"
+              ],
+              "title": "EditFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "delete",
+            "description": "Deletes a file or directory from the filesystem.\n\nUsage:\n- Permanently removes the file or directory at the given absolute path.\n- Deleting a directory removes it and everything inside it, recursively. Prefer\n  deleting a directory in one call over deleting each file individually.\n- This cannot be undone, so only delete paths you are sure are no longer needed.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to delete. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "DeleteSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "glob",
+            "description": "Find files matching a glob pattern, returning absolute paths.\n\nSupports `*` (any characters within a path segment), `**` (any directories), `?` (single character), `[abc]` (one character from a set), and `{a,b}` (alternatives), e.g. `*.py`, `src/**/*.py`, `*.{yml,yaml}`.\n\nA pattern without `/` matches the file name at any depth under the search root (`*.py` matches `src/app/main.py`). A pattern containing `/` matches the search-root-relative path (`src/**/*.py`). A leading `/` anchors to the search root (`/*.py` matches only top-level Python files).\n\nLeading-dot names are only matched when the pattern segment itself starts with `.` (use `.env`, or `.github/**/*.yml`). Because `**` will not descend into dot-directories, the bare form `*.yml` is *broader* than `**/*.yml` and is usually what you want.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Glob pattern to match files (e.g., '*.py', '**/*.py', '/subdir/**/*.md'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path; a leading '/' anchors to the search root ('/*.py' matches only top-level files). Leading-dot names are excluded unless the pattern segment starts with '.', so prefer the bare form '*.py' over '**/*.py' -- '**' will not descend into dot-directories like '.github'.",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Base directory to search from. Defaults to the backend's default root."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GlobSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "grep",
+            "description": "Search for a LITERAL text pattern across files (NOT regex).\n\nThe pattern is matched verbatim: regex metacharacters are ordinary characters, not operators. To match any of several strings, run a separate grep for each; `grep(pattern=\"foo|bar\")` searches for the literal text \"foo|bar\", and `.*` or `\\.` match those characters literally.\n\nReturns matching files or content per `output_mode`. Offloaded large tool results live under the artifacts root (`/large_tool_results/` by default); grep that directory to search them when you do not know the exact path.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Text pattern to search for (literal string, not regex).",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Directory to search in. Defaults to current working directory."
+                },
+                "glob": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Glob pattern (NOT regex) limiting which files are searched (e.g. '*.py', '*.ts'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path (e.g. 'src/**/*.py'). This is an in-tool file filter, not a call to the separate glob tool. Brace expansion (e.g. '*.{ts,tsx}') is not supported on all backends; run a separate search per extension for reliable results."
+                },
+                "output_mode": {
+                  "default": "files_with_matches",
+                  "description": "Shape of the returned text. 'files_with_matches' (default): newline-separated matching file paths. 'content': matching lines grouped by file under a '<path>:' header, each line indented and formatted '<line_number>: <line text>' (only the matched line, no surrounding context). 'count': one '<path>: <match_count>' line per file.",
+                  "enum": [
+                    "files_with_matches",
+                    "content",
+                    "count"
+                  ],
+                  "type": "string"
+                },
+                "max_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional cap on the total number of matches returned across all files. Leave unset to use the configured default. When the cap is hit, results are truncated and a note says so; narrow the pattern or path to see the rest."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GrepSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "task",
+            "description": "Launch an ephemeral subagent to handle a complex, multi-step task.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: General-purpose agent for researching complex questions, searching for files and content, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. This agent has access to all tools as the main agent.\n\nSpecify subagent_type to select the agent. Usage notes:\n- Launch multiple agents concurrently when their tasks are independent, using a single message with multiple tool calls.\n- Each invocation is stateless by default: the agent sees only the prompt you give it and returns a single final report. Put full detail in the prompt and state exactly what it should return — unless an agent type below says it inherits your conversation instead.\n- The agent's report is not shown to the user; relay a summary yourself.\n- Tell the agent whether to create content, analyze, or only research, since it can't necessarily see the user's intent unless it inherits your conversation, as noted per agent type below.\n- If an agent's description says to use it proactively, do so without waiting to be asked.\n- When only general-purpose is available, use it for any complex, context-heavy task; it has the same capabilities as the main agent.",
+            "parameters": {
+              "properties": {
+                "description": {
+                  "description": "A detailed description of the task for the subagent to perform autonomously. Include all necessary context and specify the expected output format.",
+                  "type": "string"
+                },
+                "subagent_type": {
+                  "description": "The type of subagent to use. Must be one of the available agent types listed in the tool description.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "subagent_type"
+              ],
+              "title": "TaskToolSchema",
+              "type": "object"
+            }
+          }
+        ],
+        "bind_kwargs": {}
+      },
+      "reply": {
+        "content": "",
+        "additional_kwargs": {
+          "refusal": null
+        },
+        "response_metadata": {
+          "token_usage": {
+            "completion_tokens": 11,
+            "prompt_tokens": 2553,
+            "total_tokens": 2564,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": null,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": null,
+              "text_tokens": null,
+              "image_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "image_tokens": null,
+              "text_tokens": null,
+              "video_tokens": 0
+            },
+            "cost": 0.0004855625,
+            "is_byok": false,
+            "cost_details": {
+              "upstream_inference_cost": 0.0004855625,
+              "upstream_inference_prompt_cost": 0.0004786875,
+              "upstream_inference_completions_cost": 6.875e-6
+            },
+            "cached_prompt_tokens": 0
+          },
+          "model_provider": "openai",
+          "model_name": "glm-5.3-flash",
+          "system_fingerprint": "default",
+          "id": "gen-1796184560-C9FZjTFHglYSWQT0vUH2",
+          "finish_reason": "tool_calls",
+          "logprobs": null
+        },
+        "type": "ai",
+        "name": null,
+        "id": "lc_run--01a234f1-5446-735f-a0eb-ca51a11093b3-0",
+        "tool_calls": [
+          {
+            "name": "ls",
+            "args": {
+              "path": "/"
+            },
+            "id": "call_01a234f15a2478329046da6b",
+            "type": "tool_call"
+          }
+        ],
+        "invalid_tool_calls": [],
+        "usage_metadata": {
+          "input_tokens": 2553,
+          "output_tokens": 11,
+          "total_tokens": 2564,
+          "input_token_details": {
+            "audio": 0,
+            "cache_read": 0,
+            "cache_creation": 0
+          },
+          "output_token_details": {
+            "audio": 0,
+            "reasoning": 0
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "messages": [
+          {
+            "type": "system",
+            "content": "You answer questions about the user's notes. Read the files before you answer.",
+            "additional_kwargs": {},
+            "response_metadata": {}
+          },
+          {
+            "type": "human",
+            "content": "When is the launch, who owns it, and what blocks it? Answer from the notes in the workspace.",
+            "response_metadata": {},
+            "additional_kwargs": {}
+          },
+          {
+            "content": "",
+            "additional_kwargs": {
+              "refusal": null
+            },
+            "response_metadata": {
+              "token_usage": {
+                "completion_tokens": 11,
+                "prompt_tokens": 2553,
+                "total_tokens": 2564,
+                "completion_tokens_details": {
+                  "accepted_prediction_tokens": null,
+                  "audio_tokens": 0,
+                  "reasoning_tokens": 0,
+                  "rejected_prediction_tokens": null,
+                  "text_tokens": null,
+                  "image_tokens": 0
+                },
+                "prompt_tokens_details": {
+                  "audio_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "image_tokens": null,
+                  "text_tokens": null,
+                  "video_tokens": 0
+                },
+                "cost": 0.0004855625,
+                "is_byok": false,
+                "cost_details": {
+                  "upstream_inference_cost": 0.0004855625,
+                  "upstream_inference_prompt_cost": 0.0004786875,
+                  "upstream_inference_completions_cost": 6.875e-6
+                },
+                "cached_prompt_tokens": 0
+              },
+              "model_provider": "openai",
+              "model_name": "glm-5.3-flash",
+              "system_fingerprint": "default",
+              "id": "gen-1796184560-C9FZjTFHglYSWQT0vUH2",
+              "finish_reason": "tool_calls",
+              "logprobs": null
+            },
+            "type": "ai",
+            "usage_metadata": {
+              "input_tokens": 2553,
+              "output_tokens": 11,
+              "total_tokens": 2564,
+              "input_token_details": {
+                "audio": 0,
+                "cache_read": 0,
+                "cache_creation": 0
+              },
+              "output_token_details": {
+                "audio": 0,
+                "reasoning": 0
+              }
+            },
+            "invalid_tool_calls": [],
+            "tool_calls": [
+              {
+                "name": "ls",
+                "args": {
+                  "path": "/"
+                },
+                "id": "call_01a234f15a2478329046da6b",
+                "type": "tool_call"
+              }
+            ]
+          },
+          {
+            "type": "tool",
+            "content": "['/launch.md', '/team.md']",
+            "status": "success",
+            "tool_call_id": "call_01a234f15a2478329046da6b",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "name": "ls"
+          }
+        ],
+        "tools": [
+          {
+            "name": "ls",
+            "description": "Lists all files in a directory.\n\nThis is useful for exploring the filesystem and finding the right file to read or edit.\nYou should almost ALWAYS use this tool before using the read_file or edit_file tools.",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "description": "Absolute path to the directory to list. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "title": "LsSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Reads a file from the filesystem. Assume any path the user provides is valid; reading a missing file returns an error.\n\nUsage:\n- By default, it reads up to 100 lines starting from the beginning of the file. Use `offset`/`limit` to page through large files instead of reading them whole.\n- A status header, `@@ field | field | ... @@`, sits above the file content, and every line after it is verbatim file content. When content is truncated, there may be an explanation before the header. Never include the header when editing.\n- Speculatively batch multiple `read_file` calls in one response when several files may be useful.\n- An empty file returns a system-reminder warning in place of contents.\n- Large tool results may be offloaded to a file; the tool message gives the path. Read that path here, paging with `offset`/`limit`.\n- Images (`.png`, `.jpg`, etc.), audio, video, and PDFs return multimodal content blocks (https://docs.langchain.com/oss/python/langchain/messages#multimodal).\n- For images and PDFs, pagination via `offset`/`limit` is text-only - supply `file_path` only\n- Always read a file before editing it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to read. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "offset": {
+                  "default": 0,
+                  "description": "Line number to start reading from (0-indexed). Use for pagination of large files.",
+                  "type": "integer"
+                },
+                "limit": {
+                  "default": 100,
+                  "description": "Maximum number of lines to read. Use for pagination of large files.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "ReadFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "write_file",
+            "description": "Writes content to a file. Creates the file if it does not exist; replaces it entirely if it does.\n\nUsage:\n- Use this tool when you intend to create a new file or replace the whole file. You do not need to read the file first.\n- Prefer to edit existing files (with the edit_file tool) over creating new ones when possible.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path where the file should be written. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "content": {
+                  "description": "The text content to write to the file. This parameter is required.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path",
+                "content"
+              ],
+              "title": "WriteFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "edit_file",
+            "description": "Performs exact string replacements in files.\n\nUsage:\n- You must read the file before editing.\n- Preserve the exact source indentation from the read output, and never include the read status header in old_string or new_string.\n- Prefer editing an existing file over creating a new one.\n- Only use emojis if the user explicitly requests it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to edit. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "old_string": {
+                  "description": "The exact text to find and replace. Must be unique in the file unless replace_all is True.",
+                  "type": "string"
+                },
+                "new_string": {
+                  "description": "The text to replace old_string with. Must be different from old_string.",
+                  "type": "string"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If True, replace all occurrences of old_string. If False (default), old_string must be unique.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "file_path",
+                "old_string",
+                "new_string"
+              ],
+              "title": "EditFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "delete",
+            "description": "Deletes a file or directory from the filesystem.\n\nUsage:\n- Permanently removes the file or directory at the given absolute path.\n- Deleting a directory removes it and everything inside it, recursively. Prefer\n  deleting a directory in one call over deleting each file individually.\n- This cannot be undone, so only delete paths you are sure are no longer needed.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to delete. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "DeleteSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "glob",
+            "description": "Find files matching a glob pattern, returning absolute paths.\n\nSupports `*` (any characters within a path segment), `**` (any directories), `?` (single character), `[abc]` (one character from a set), and `{a,b}` (alternatives), e.g. `*.py`, `src/**/*.py`, `*.{yml,yaml}`.\n\nA pattern without `/` matches the file name at any depth under the search root (`*.py` matches `src/app/main.py`). A pattern containing `/` matches the search-root-relative path (`src/**/*.py`). A leading `/` anchors to the search root (`/*.py` matches only top-level Python files).\n\nLeading-dot names are only matched when the pattern segment itself starts with `.` (use `.env`, or `.github/**/*.yml`). Because `**` will not descend into dot-directories, the bare form `*.yml` is *broader* than `**/*.yml` and is usually what you want.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Glob pattern to match files (e.g., '*.py', '**/*.py', '/subdir/**/*.md'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path; a leading '/' anchors to the search root ('/*.py' matches only top-level files). Leading-dot names are excluded unless the pattern segment starts with '.', so prefer the bare form '*.py' over '**/*.py' -- '**' will not descend into dot-directories like '.github'.",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Base directory to search from. Defaults to the backend's default root."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GlobSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "grep",
+            "description": "Search for a LITERAL text pattern across files (NOT regex).\n\nThe pattern is matched verbatim: regex metacharacters are ordinary characters, not operators. To match any of several strings, run a separate grep for each; `grep(pattern=\"foo|bar\")` searches for the literal text \"foo|bar\", and `.*` or `\\.` match those characters literally.\n\nReturns matching files or content per `output_mode`. Offloaded large tool results live under the artifacts root (`/large_tool_results/` by default); grep that directory to search them when you do not know the exact path.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Text pattern to search for (literal string, not regex).",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Directory to search in. Defaults to current working directory."
+                },
+                "glob": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Glob pattern (NOT regex) limiting which files are searched (e.g. '*.py', '*.ts'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path (e.g. 'src/**/*.py'). This is an in-tool file filter, not a call to the separate glob tool. Brace expansion (e.g. '*.{ts,tsx}') is not supported on all backends; run a separate search per extension for reliable results."
+                },
+                "output_mode": {
+                  "default": "files_with_matches",
+                  "description": "Shape of the returned text. 'files_with_matches' (default): newline-separated matching file paths. 'content': matching lines grouped by file under a '<path>:' header, each line indented and formatted '<line_number>: <line text>' (only the matched line, no surrounding context). 'count': one '<path>: <match_count>' line per file.",
+                  "enum": [
+                    "files_with_matches",
+                    "content",
+                    "count"
+                  ],
+                  "type": "string"
+                },
+                "max_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional cap on the total number of matches returned across all files. Leave unset to use the configured default. When the cap is hit, results are truncated and a note says so; narrow the pattern or path to see the rest."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GrepSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "task",
+            "description": "Launch an ephemeral subagent to handle a complex, multi-step task.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: General-purpose agent for researching complex questions, searching for files and content, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. This agent has access to all tools as the main agent.\n\nSpecify subagent_type to select the agent. Usage notes:\n- Launch multiple agents concurrently when their tasks are independent, using a single message with multiple tool calls.\n- Each invocation is stateless by default: the agent sees only the prompt you give it and returns a single final report. Put full detail in the prompt and state exactly what it should return — unless an agent type below says it inherits your conversation instead.\n- The agent's report is not shown to the user; relay a summary yourself.\n- Tell the agent whether to create content, analyze, or only research, since it can't necessarily see the user's intent unless it inherits your conversation, as noted per agent type below.\n- If an agent's description says to use it proactively, do so without waiting to be asked.\n- When only general-purpose is available, use it for any complex, context-heavy task; it has the same capabilities as the main agent.",
+            "parameters": {
+              "properties": {
+                "description": {
+                  "description": "A detailed description of the task for the subagent to perform autonomously. Include all necessary context and specify the expected output format.",
+                  "type": "string"
+                },
+                "subagent_type": {
+                  "description": "The type of subagent to use. Must be one of the available agent types listed in the tool description.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "subagent_type"
+              ],
+              "title": "TaskToolSchema",
+              "type": "object"
+            }
+          }
+        ],
+        "bind_kwargs": {}
+      },
+      "reply": {
+        "content": "",
+        "additional_kwargs": {
+          "refusal": null
+        },
+        "response_metadata": {
+          "token_usage": {
+            "completion_tokens": 27,
+            "prompt_tokens": 2577,
+            "total_tokens": 2604,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": null,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": null,
+              "text_tokens": null,
+              "image_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cache_write_tokens": 0,
+              "cached_tokens": 0,
+              "image_tokens": null,
+              "text_tokens": null,
+              "video_tokens": 0
+            },
+            "cost": 0.0005000625,
+            "is_byok": false,
+            "cost_details": {
+              "upstream_inference_cost": 0.0005000625,
+              "upstream_inference_prompt_cost": 0.0004831875,
+              "upstream_inference_completions_cost": 0.000016875
+            },
+            "cached_prompt_tokens": 0
+          },
+          "model_provider": "openai",
+          "model_name": "glm-5.3-flash",
+          "system_fingerprint": null,
+          "id": "gen-1796184562-gg84DiaIHuhoCFck7kFH",
+          "service_tier": "priority",
+          "finish_reason": "tool_calls",
+          "logprobs": null
+        },
+        "type": "ai",
+        "name": null,
+        "id": "lc_run--01a234f1-5aae-756c-8763-ebf8efce2e05-0",
+        "tool_calls": [
+          {
+            "name": "read_file",
+            "args": {
+              "file_path": "/launch.md"
+            },
+            "id": "chatcmpl-tool-8d31bd5f308cf9f9",
+            "type": "tool_call"
+          },
+          {
+            "name": "read_file",
+            "args": {
+              "file_path": "/team.md"
+            },
+            "id": "chatcmpl-tool-b396531f5619801b",
+            "type": "tool_call"
+          }
+        ],
+        "invalid_tool_calls": [],
+        "usage_metadata": {
+          "input_tokens": 2577,
+          "output_tokens": 27,
+          "total_tokens": 2604,
+          "input_token_details": {
+            "audio": 0,
+            "priority_cache_read": 0,
+            "priority_cache_creation": 0,
+            "priority": 2577
+          },
+          "output_token_details": {
+            "audio": 0,
+            "priority_reasoning": 0,
+            "priority": 27
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "messages": [
+          {
+            "type": "system",
+            "content": "You answer questions about the user's notes. Read the files before you answer.",
+            "additional_kwargs": {},
+            "response_metadata": {}
+          },
+          {
+            "type": "human",
+            "content": "When is the launch, who owns it, and what blocks it? Answer from the notes in the workspace.",
+            "response_metadata": {},
+            "additional_kwargs": {}
+          },
+          {
+            "content": "",
+            "additional_kwargs": {
+              "refusal": null
+            },
+            "response_metadata": {
+              "token_usage": {
+                "completion_tokens": 11,
+                "prompt_tokens": 2553,
+                "total_tokens": 2564,
+                "completion_tokens_details": {
+                  "accepted_prediction_tokens": null,
+                  "audio_tokens": 0,
+                  "reasoning_tokens": 0,
+                  "rejected_prediction_tokens": null,
+                  "text_tokens": null,
+                  "image_tokens": 0
+                },
+                "prompt_tokens_details": {
+                  "audio_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "image_tokens": null,
+                  "text_tokens": null,
+                  "video_tokens": 0
+                },
+                "cost": 0.0004855625,
+                "is_byok": false,
+                "cost_details": {
+                  "upstream_inference_cost": 0.0004855625,
+                  "upstream_inference_prompt_cost": 0.0004786875,
+                  "upstream_inference_completions_cost": 6.875e-6
+                },
+                "cached_prompt_tokens": 0
+              },
+              "model_provider": "openai",
+              "model_name": "glm-5.3-flash",
+              "system_fingerprint": "default",
+              "id": "gen-1796184560-C9FZjTFHglYSWQT0vUH2",
+              "finish_reason": "tool_calls",
+              "logprobs": null
+            },
+            "type": "ai",
+            "usage_metadata": {
+              "input_tokens": 2553,
+              "output_tokens": 11,
+              "total_tokens": 2564,
+              "input_token_details": {
+                "audio": 0,
+                "cache_read": 0,
+                "cache_creation": 0
+              },
+              "output_token_details": {
+                "audio": 0,
+                "reasoning": 0
+              }
+            },
+            "invalid_tool_calls": [],
+            "tool_calls": [
+              {
+                "name": "ls",
+                "args": {
+                  "path": "/"
+                },
+                "id": "call_01a234f15a2478329046da6b",
+                "type": "tool_call"
+              }
+            ]
+          },
+          {
+            "type": "tool",
+            "content": "['/launch.md', '/team.md']",
+            "status": "success",
+            "tool_call_id": "call_01a234f15a2478329046da6b",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "name": "ls"
+          },
+          {
+            "content": "",
+            "additional_kwargs": {
+              "refusal": null
+            },
+            "response_metadata": {
+              "token_usage": {
+                "completion_tokens": 27,
+                "prompt_tokens": 2577,
+                "total_tokens": 2604,
+                "completion_tokens_details": {
+                  "accepted_prediction_tokens": null,
+                  "audio_tokens": 0,
+                  "reasoning_tokens": 0,
+                  "rejected_prediction_tokens": null,
+                  "text_tokens": null,
+                  "image_tokens": 0
+                },
+                "prompt_tokens_details": {
+                  "audio_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cached_tokens": 0,
+                  "image_tokens": null,
+                  "text_tokens": null,
+                  "video_tokens": 0
+                },
+                "cost": 0.0005000625,
+                "is_byok": false,
+                "cost_details": {
+                  "upstream_inference_cost": 0.0005000625,
+                  "upstream_inference_prompt_cost": 0.0004831875,
+                  "upstream_inference_completions_cost": 0.000016875
+                },
+                "cached_prompt_tokens": 0
+              },
+              "model_provider": "openai",
+              "model_name": "glm-5.3-flash",
+              "system_fingerprint": null,
+              "id": "gen-1796184562-gg84DiaIHuhoCFck7kFH",
+              "service_tier": "priority",
+              "finish_reason": "tool_calls",
+              "logprobs": null
+            },
+            "type": "ai",
+            "usage_metadata": {
+              "input_tokens": 2577,
+              "output_tokens": 27,
+              "total_tokens": 2604,
+              "input_token_details": {
+                "audio": 0,
+                "priority_cache_read": 0,
+                "priority_cache_creation": 0,
+                "priority": 2577
+              },
+              "output_token_details": {
+                "audio": 0,
+                "priority_reasoning": 0,
+                "priority": 27
+              }
+            },
+            "invalid_tool_calls": [],
+            "tool_calls": [
+              {
+                "name": "read_file",
+                "args": {
+                  "file_path": "/launch.md"
+                },
+                "id": "chatcmpl-tool-8d31bd5f308cf9f9",
+                "type": "tool_call"
+              },
+              {
+                "name": "read_file",
+                "args": {
+                  "file_path": "/team.md"
+                },
+                "id": "chatcmpl-tool-b396531f5619801b",
+                "type": "tool_call"
+              }
+            ]
+          },
+          {
+            "type": "tool",
+            "content": "@@ lines 1-5 of 5 @@\n# Launch plan\n\n- Date: Friday, 12 December\n- Owner: Mina Park\n- Blocker: the billing migration must finish first",
+            "status": "success",
+            "tool_call_id": "chatcmpl-tool-8d31bd5f308cf9f9",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "name": "read_file"
+          },
+          {
+            "type": "tool",
+            "content": "@@ lines 1-3 of 3 @@\n# Team\n\nMina Park runs the launch. Joon Lee owns billing.",
+            "status": "success",
+            "tool_call_id": "chatcmpl-tool-b396531f5619801b",
+            "additional_kwargs": {},
+            "response_metadata": {},
+            "name": "read_file"
+          }
+        ],
+        "tools": [
+          {
+            "name": "ls",
+            "description": "Lists all files in a directory.\n\nThis is useful for exploring the filesystem and finding the right file to read or edit.\nYou should almost ALWAYS use this tool before using the read_file or edit_file tools.",
+            "parameters": {
+              "properties": {
+                "path": {
+                  "description": "Absolute path to the directory to list. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "title": "LsSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Reads a file from the filesystem. Assume any path the user provides is valid; reading a missing file returns an error.\n\nUsage:\n- By default, it reads up to 100 lines starting from the beginning of the file. Use `offset`/`limit` to page through large files instead of reading them whole.\n- A status header, `@@ field | field | ... @@`, sits above the file content, and every line after it is verbatim file content. When content is truncated, there may be an explanation before the header. Never include the header when editing.\n- Speculatively batch multiple `read_file` calls in one response when several files may be useful.\n- An empty file returns a system-reminder warning in place of contents.\n- Large tool results may be offloaded to a file; the tool message gives the path. Read that path here, paging with `offset`/`limit`.\n- Images (`.png`, `.jpg`, etc.), audio, video, and PDFs return multimodal content blocks (https://docs.langchain.com/oss/python/langchain/messages#multimodal).\n- For images and PDFs, pagination via `offset`/`limit` is text-only - supply `file_path` only\n- Always read a file before editing it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to read. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "offset": {
+                  "default": 0,
+                  "description": "Line number to start reading from (0-indexed). Use for pagination of large files.",
+                  "type": "integer"
+                },
+                "limit": {
+                  "default": 100,
+                  "description": "Maximum number of lines to read. Use for pagination of large files.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "ReadFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "write_file",
+            "description": "Writes content to a file. Creates the file if it does not exist; replaces it entirely if it does.\n\nUsage:\n- Use this tool when you intend to create a new file or replace the whole file. You do not need to read the file first.\n- Prefer to edit existing files (with the edit_file tool) over creating new ones when possible.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path where the file should be written. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "content": {
+                  "description": "The text content to write to the file. This parameter is required.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path",
+                "content"
+              ],
+              "title": "WriteFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "edit_file",
+            "description": "Performs exact string replacements in files.\n\nUsage:\n- You must read the file before editing.\n- Preserve the exact source indentation from the read output, and never include the read status header in old_string or new_string.\n- Prefer editing an existing file over creating a new one.\n- Only use emojis if the user explicitly requests it.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to edit. Must be absolute, not relative.",
+                  "type": "string"
+                },
+                "old_string": {
+                  "description": "The exact text to find and replace. Must be unique in the file unless replace_all is True.",
+                  "type": "string"
+                },
+                "new_string": {
+                  "description": "The text to replace old_string with. Must be different from old_string.",
+                  "type": "string"
+                },
+                "replace_all": {
+                  "default": false,
+                  "description": "If True, replace all occurrences of old_string. If False (default), old_string must be unique.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "file_path",
+                "old_string",
+                "new_string"
+              ],
+              "title": "EditFileSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "delete",
+            "description": "Deletes a file or directory from the filesystem.\n\nUsage:\n- Permanently removes the file or directory at the given absolute path.\n- Deleting a directory removes it and everything inside it, recursively. Prefer\n  deleting a directory in one call over deleting each file individually.\n- This cannot be undone, so only delete paths you are sure are no longer needed.",
+            "parameters": {
+              "properties": {
+                "file_path": {
+                  "description": "Absolute path to the file to delete. Must be absolute, not relative.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file_path"
+              ],
+              "title": "DeleteSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "glob",
+            "description": "Find files matching a glob pattern, returning absolute paths.\n\nSupports `*` (any characters within a path segment), `**` (any directories), `?` (single character), `[abc]` (one character from a set), and `{a,b}` (alternatives), e.g. `*.py`, `src/**/*.py`, `*.{yml,yaml}`.\n\nA pattern without `/` matches the file name at any depth under the search root (`*.py` matches `src/app/main.py`). A pattern containing `/` matches the search-root-relative path (`src/**/*.py`). A leading `/` anchors to the search root (`/*.py` matches only top-level Python files).\n\nLeading-dot names are only matched when the pattern segment itself starts with `.` (use `.env`, or `.github/**/*.yml`). Because `**` will not descend into dot-directories, the bare form `*.yml` is *broader* than `**/*.yml` and is usually what you want.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Glob pattern to match files (e.g., '*.py', '**/*.py', '/subdir/**/*.md'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path; a leading '/' anchors to the search root ('/*.py' matches only top-level files). Leading-dot names are excluded unless the pattern segment starts with '.', so prefer the bare form '*.py' over '**/*.py' -- '**' will not descend into dot-directories like '.github'.",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Base directory to search from. Defaults to the backend's default root."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GlobSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "grep",
+            "description": "Search for a LITERAL text pattern across files (NOT regex).\n\nThe pattern is matched verbatim: regex metacharacters are ordinary characters, not operators. To match any of several strings, run a separate grep for each; `grep(pattern=\"foo|bar\")` searches for the literal text \"foo|bar\", and `.*` or `\\.` match those characters literally.\n\nReturns matching files or content per `output_mode`. Offloaded large tool results live under the artifacts root (`/large_tool_results/` by default); grep that directory to search them when you do not know the exact path.",
+            "parameters": {
+              "properties": {
+                "pattern": {
+                  "description": "Text pattern to search for (literal string, not regex).",
+                  "type": "string"
+                },
+                "path": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Directory to search in. Defaults to current working directory."
+                },
+                "glob": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Glob pattern (NOT regex) limiting which files are searched (e.g. '*.py', '*.ts'). A pattern without '/' matches the file name at any depth; a pattern containing '/' matches the search-root-relative path (e.g. 'src/**/*.py'). This is an in-tool file filter, not a call to the separate glob tool. Brace expansion (e.g. '*.{ts,tsx}') is not supported on all backends; run a separate search per extension for reliable results."
+                },
+                "output_mode": {
+                  "default": "files_with_matches",
+                  "description": "Shape of the returned text. 'files_with_matches' (default): newline-separated matching file paths. 'content': matching lines grouped by file under a '<path>:' header, each line indented and formatted '<line_number>: <line text>' (only the matched line, no surrounding context). 'count': one '<path>: <match_count>' line per file.",
+                  "enum": [
+                    "files_with_matches",
+                    "content",
+                    "count"
+                  ],
+                  "type": "string"
+                },
+                "max_count": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Optional cap on the total number of matches returned across all files. Leave unset to use the configured default. When the cap is hit, results are truncated and a note says so; narrow the pattern or path to see the rest."
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "title": "GrepSchema",
+              "type": "object"
+            }
+          },
+          {
+            "name": "task",
+            "description": "Launch an ephemeral subagent to handle a complex, multi-step task.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: General-purpose agent for researching complex questions, searching for files and content, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. This agent has access to all tools as the main agent.\n\nSpecify subagent_type to select the agent. Usage notes:\n- Launch multiple agents concurrently when their tasks are independent, using a single message with multiple tool calls.\n- Each invocation is stateless by default: the agent sees only the prompt you give it and returns a single final report. Put full detail in the prompt and state exactly what it should return — unless an agent type below says it inherits your conversation instead.\n- The agent's report is not shown to the user; relay a summary yourself.\n- Tell the agent whether to create content, analyze, or only research, since it can't necessarily see the user's intent unless it inherits your conversation, as noted per agent type below.\n- If an agent's description says to use it proactively, do so without waiting to be asked.\n- When only general-purpose is available, use it for any complex, context-heavy task; it has the same capabilities as the main agent.",
+            "parameters": {
+              "properties": {
+                "description": {
+                  "description": "A detailed description of the task for the subagent to perform autonomously. Include all necessary context and specify the expected output format.",
+                  "type": "string"
+                },
+                "subagent_type": {
+                  "description": "The type of subagent to use. Must be one of the available agent types listed in the tool description.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "subagent_type"
+              ],
+              "title": "TaskToolSchema",
+              "type": "object"
+            }
+          }
+        ],
+        "bind_kwargs": {}
+      },
+      "reply": {
+        "content": "From the notes:\n\n- **Launch date:** Friday, 12 December\n- **Owner:** Mina Park (she runs the launch; Joon Lee owns billing)\n- **Blocker:** the billing migration must finish first",
+        "additional_kwargs": {
+          "refusal": null
+        },
+        "response_metadata": {
+          "token_usage": {
+            "completion_tokens": 47,
+            "prompt_tokens": 2676,
+            "total_tokens": 2723,
+            "completion_tokens_details": {
+              "accepted_prediction_tokens": null,
+              "audio_tokens": 0,
+              "reasoning_tokens": 0,
+              "rejected_prediction_tokens": null,
+              "text_tokens": null,
+              "image_tokens": 0
+            },
+            "prompt_tokens_details": {
+              "audio_tokens": 0,
+              "cache_write_tokens": 0,
+              "cached_tokens": 2432,
+              "image_tokens": null,
+              "text_tokens": null,
+              "video_tokens": 0
+            },
+            "cost": 0.000166325,
+            "is_byok": false,
+            "cost_details": {
+              "upstream_inference_cost": 0.000166325,
+              "upstream_inference_prompt_cost": 0.00013695,
+              "upstream_inference_completions_cost": 0.000029375
+            },
+            "cached_prompt_tokens": 2432
+          },
+          "model_provider": "openai",
+          "model_name": "glm-5.3-flash",
+          "system_fingerprint": "default",
+          "id": "gen-1796184563-n3dCxSMumASS5f7aLFl7",
+          "finish_reason": "stop",
+          "logprobs": null
+        },
+        "type": "ai",
+        "name": null,
+        "id": "lc_run--01a234f1-5e10-74d7-a9fb-d37a73b367ab-0",
+        "tool_calls": [],
+        "invalid_tool_calls": [],
+        "usage_metadata": {
+          "input_tokens": 2676,
+          "output_tokens": 47,
+          "total_tokens": 2723,
+          "input_token_details": {
+            "audio": 0,
+            "cache_read": 2432,
+            "cache_creation": 0
+          },
+          "output_token_details": {
+            "audio": 0,
+            "reasoning": 0
+          }
+        }
+      }
+    }
+  ]
+}

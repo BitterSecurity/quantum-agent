@@ -1,0 +1,12 @@
+[package]
+name = "agent"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quantum-agent-harness = { git = "https://github.com/BitterSecurity/quantum-agent-harness" }
+serde_json = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

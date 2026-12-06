@@ -1,0 +1,19 @@
+# A read-only agent over a local directory. This example uses the sibling harness crate.
+[package]
+name = "fs-agent"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+quantum-agent-harness = { path = "../../crates/quantum-agent-harness" }
+quantum-agent-checkpoint-sqlite = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "e98b423810910ad4fe6c85cd019bf01ac3a70847", version = "=0.0.1" }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+base64 = "0.22"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
