@@ -2,8 +2,8 @@
 //! `write_file`, `edit_file`, `delete`, `glob`, `grep` over a
 //! [`Backend`](crate::backends::Backend), with deepagents'
 //! descriptions, schemas, result texts and error texts. Writes a state backend queues come back
-//! as the tool's `files` update. `execute` is not offered: none of the ported backends runs
-//! commands, and upstream drops the tool from every model request then.
+//! as the tool's `files` update. The model receives `execute` only when the backend supports
+//! command execution.
 
 use std::sync::Arc;
 

@@ -1,6 +1,8 @@
 # Quantum Agent Harness
 
-Quantum Agent Harness is a Rust agent library based on [Deep Agents 0.7.41](https://github.com/langchain-ai/deepagents). It runs on [Quantum Agent](https://github.com/BitterSecurity/quantum-agent). `create_quantum_agent` combines file tools, subagents, and summarization. Add `TodoListMiddleware` through `QuantumAgentOpts::middleware` when the agent needs the `write_todos` planning tool.
+Quantum Agent Harness is a Rust library for building agents on [Quantum Agent](https://github.com/BitterSecurity/quantum-agent). `create_quantum_agent` combines file tools, subagents, and summarization. Add `TodoListMiddleware` through `QuantumAgentOpts::middleware` when the agent needs the `write_todos` planning tool.
+
+Its agent design was inspired by [Deep Agents](https://github.com/langchain-ai/deepagents). [PROVENANCE.md](PROVENANCE.md) records the code origins and attribution.
 
 Install the crates.io package with Rust 1.100 or later.
 
@@ -83,7 +85,7 @@ The template manifests resolve the public repository's current `main` branch. Fo
 - [`crates/quantum-agent-harness`](crates/quantum-agent-harness/) contains the library.
 - [`consumer/`](consumer/) contains a recorded model example and an offline subagent example.
 - [`apps/fs-agent/`](apps/fs-agent/) compares file-tool behavior with Deep Agents 0.7.41.
-- [`docs/UPSTREAM.md`](docs/UPSTREAM.md) maps Python API names to Rust paths.
+- [`docs/UPSTREAM.md`](docs/UPSTREAM.md) maps Deep Agents API names to Rust paths.
 - [`docs/NAMING.md`](docs/NAMING.md) explains public names and retained wire keys.
 - [`PROVENANCE.md`](PROVENANCE.md) records upstream sources and attribution.
 - [`tools/check.sh`](tools/check.sh) runs formatting, build, tests, Clippy, documentation, boundary, naming, example, and template checks.

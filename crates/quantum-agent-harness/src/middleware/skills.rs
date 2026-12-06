@@ -7,7 +7,7 @@
 //! Tool disclosure binds the gated tools to the request. Upstream can also disclose inline (a
 //! provider block mid-conversation) for Anthropic models and for OpenAI models whose profile
 //! sets `mid_conversation_tools`, and undefers `defer_loading` tools; neither applies to the
-//! tools and models of this port (no deferred tools, no Anthropic client), so those branches
+//! tools and models in this library (no deferred tools, no Anthropic client), so those branches
 //! are reduced to the bind path.
 
 use std::sync::Arc;

@@ -20,6 +20,6 @@ The library does not provide aliases for the older Rust names.
 - Model-visible tool names and descriptions, including `write_todos`, `read_file`, `edit_file`, `execute`, and `task`, retain their upstream spelling so model requests remain compatible.
 - Checkpoint and stream keys such as `_deepagents_forked_context`, `deepagents_parent`, `deepagents_notification`, and `langgraph_node` retain their wire names. Changing them would break stored state or event consumers.
 - Prompt text and error messages sometimes mention Deep Agents or LangGraph because those strings are compared with upstream behavior.
-- Source comments can name upstream Python paths to identify the implementation being ported.
+- Source comments name Python paths when they identify the behavior being compared.
 
-The source in `crates/` is a Rust port of Deep Agents 0.7.41. [PROVENANCE.md](../PROVENANCE.md) records the public upstream and attribution. [UPSTREAM.md](UPSTREAM.md) maps the APIs.
+[PROVENANCE.md](../PROVENANCE.md) records the code origins and attribution. [UPSTREAM.md](UPSTREAM.md) maps the APIs.
