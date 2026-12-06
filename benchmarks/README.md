@@ -1,15 +1,16 @@
 # Benchmarks
 
-This directory keeps runnable measurements separate from framework comparison claims. The table records which comparisons have results for the current public code.
+The [historical Python LangGraph comparison](historical-langgraph-rs.md) gives a side-by-side view of the earlier `langgraph-rs` prototype. It is an archived result, not a measurement of this Quantum Agent release. The [current checkpoint backend comparison](#checkpoint-backend-comparison) measures this repository's public code.
 
-| Comparison | Current public code | Result | Reason |
+| Comparison | Code measured | Result | Reason |
 | --- | --- | --- | --- |
+| Python LangGraph and earlier `langgraph-rs` | Historical implementations | [Archived W1 results](historical-langgraph-rs.md) | The measured Rust source predates this Quantum Agent release; original raw runs are unavailable here. |
 | `MemorySaver` and file-backed `SqliteSaver` | Same compiled Quantum Agent graph | [Measured on 2026-12-06](results/2026-12-06.csv) | Different persistence guarantees; results apply to this workload. |
-| Quantum Agent and Python LangGraph | Different implementations | No current result | Earlier internal runs used a different source revision. The published source does not include their raw run data, and a fairness review called for several reruns. |
+| Current Quantum Agent and Python LangGraph | Different implementations | No current result | The historical table cannot establish performance for the released source. |
 | Quantum Agent and other Rust agent frameworks | Different APIs and persistence models | No current result | Earlier runs used a different source revision and did not establish one comparable feature set across all targets. |
 | Quantum Agent API and another agent server | Different server deployments | No current result | Earlier capacity runs used unequal worker limits. They cannot establish current API throughput. |
 
-No speedup claim follows from the unavailable rows. A future cross-framework result needs a pinned version of each target, equivalent work and output checks, raw samples, and a documented resource limit.
+A current cross-framework result needs pinned versions, equivalent work and output checks, raw samples, and documented resource limits.
 
 ## Checkpoint backend comparison
 
