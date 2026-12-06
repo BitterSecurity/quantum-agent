@@ -1,0 +1,11 @@
+backend,trial,operations,elapsed_ns,failures
+memory,1,100,6603613,0
+sqlite_file,1,100,1676951111,0
+sqlite_file,2,100,1464147638,0
+memory,2,100,5180955,0
+memory,3,100,4693450,0
+sqlite_file,3,100,2563750694,0
+sqlite_file,4,100,1963722167,0
+memory,4,100,7662313,0
+memory,5,100,4581249,0
+sqlite_file,5,100,1364662713,0

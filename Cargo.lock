@@ -2336,6 +2336,7 @@ name = "quantum-agent-examples"
 version = "0.0.1"
 dependencies = [
  "quantum-agent",
+ "quantum-agent-checkpoint-sqlite",
  "quantum-agent-llm",
  "serde",
  "serde_json",
