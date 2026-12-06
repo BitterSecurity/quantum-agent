@@ -1,34 +1,51 @@
-# Releasing Quantum Agent Harness
+# Release Quantum Agent Harness
 
-The release tag must point to the source revision used for the crate. Create
-the GitHub release only after the crates.io upload succeeds. You cannot replace
-a published crate version, so inspect the package before uploading it.
+Only a maintainer's explicit decision starts a new version. Merging a feature PR,
+pushing to `main`, or creating a tag does not publish a crate. The CI workflow
+checks version changes but has no registry credentials or publish step.
 
-1. Choose a new version and update `workspace.package.version` in `Cargo.toml`,
-   the README installation example, and `CHANGELOG.md`. Run
-   `cargo update --workspace` and commit `Cargo.lock`. The next version after
-   the published `0.0.1` must be higher than `0.0.1`.
-2. Check that each Quantum Agent dependency's exact `version` exists on
+## Prepare the release branch
+
+1. After the maintainer chooses a version, create `release/v<VERSION>` from the
+   latest `main`. Use a stable `X.Y.Z` version greater than the version on `main`.
+2. Set `workspace.package.version` in `Cargo.toml` to that version. Update the
+   README installation example and move the relevant `CHANGELOG.md` entries
+   from Unreleased into a dated version section. Run `cargo update --workspace`
+   and commit `Cargo.lock`.
+3. Confirm that every Quantum Agent dependency's exact `version` exists on
    crates.io. The source workspace may pin a public Git commit for development;
-   Cargo's packaged manifest uses the matching registry versions. Release the
-   upstream Quantum Agent crates first when the dependency versions change.
-3. Run `bash tools/check.sh` and
-   `cargo publish --dry-run --locked --package quantum-agent-harness` on the
-   release branch. Confirm the package contains the expected license,
-   notice, and source files with
-   `cargo package --list --package quantum-agent-harness`. Inspect the
-   normalized `Cargo.toml` inside the `.crate` produced by the dry run. Confirm
-   its dependencies use registry versions.
-4. Merge the release branch through a pull request. Confirm its commit ID on
-   `main`, then check out that exact commit in a clean worktree. Repeat the dry
-   run there and publish with `cargo publish --locked --package quantum-agent-harness`.
-5. After crates.io shows the new version, create an annotated `v<VERSION>` tag
-   on the published commit and a GitHub release with the matching changelog
-   notes. Check the tag points to the published commit and the uploaded package
-   contains the reviewed files. Compile an isolated consumer against the
-   published version.
+   Cargo's packaged manifest uses the matching registry versions. Release
+   upstream Quantum Agent crates first if those dependency versions change.
+4. Open a PR from `release/v<VERSION>` into `main`. CI requires the branch name
+   to match the new workspace version. A version change on any other branch
+   fails the required `Rust workspace and consumers` check. Review the package
+   contents, license files, `NOTICE`, and provenance before merging.
 
-The [CI workflow](../.github/workflows/ci.yml) runs the workspace and consumer
-checks on pull requests and `main`. It does not publish crates or create tags.
-Record local results separately if GitHub Actions did
-not run; a queued or skipped check is not a pass.
+## Verify and publish the chosen version
+
+1. Run `bash tools/check.sh` and
+   `cargo publish --dry-run --locked --package quantum-agent-harness` on the
+   release branch. Inspect `cargo package --list --package quantum-agent-harness`
+   and the normalized `Cargo.toml` in the generated `.crate`. Confirm that the
+   package has no private files and uses registry dependencies.
+2. Merge the release PR only after its required GitHub check passes and local
+   verification is recorded. A skipped or unavailable check is not a pass.
+3. Confirm the merged commit on `main`. Check out that exact commit in a clean
+   worktree, repeat the dry run, and publish manually with
+   `cargo publish --locked --package quantum-agent-harness`. A crates.io version
+   cannot be overwritten or deleted.
+4. After crates.io shows the version, create an annotated `v<VERSION>` tag on
+   the published commit. Create a draft GitHub Release from that tag, add the
+   release notes and any assets, then publish it. The repository's immutable
+   release setting locks the published tag and assets.
+5. Check that the tag points to the published commit and compile an isolated
+   consumer against the registry version. Record the result in the release notes.
+
+The repository rules block rewriting `release/v*` branches and block rewriting
+or deleting `v*` tags. Verify those rules and immutable releases remain enabled
+before publication.
+
+The [CI workflow](../.github/workflows/ci.yml) runs on PRs, `main`, and manual
+dispatch. It never uploads a crate or creates a tag. GitHub documents
+[immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases),
+and Cargo documents the [dry run and package inspection steps](https://doc.rust-lang.org/cargo/reference/publishing.html).
