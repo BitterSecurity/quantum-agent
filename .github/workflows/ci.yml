@@ -28,6 +28,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Check release branch policy
+        if: github.event_name == 'pull_request'
+        env:
+          RELEASE_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          python3 -m unittest discover -s tools -p 'test_release_policy.py'
+          git fetch --depth=1 origin main
+          python3 tools/release_policy.py --base-ref FETCH_HEAD --branch "$RELEASE_HEAD_REF"
       - name: Install Rust 1.100 and components
         run: |
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy

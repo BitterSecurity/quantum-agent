@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Require a matching `release/v<version>` PR branch for workspace version changes. Keep crates.io uploads under the maintainer's control.
 - Add a Rust CI workflow and document the release process for the published workspace crates.
 
 ## 0.0.1 (2026-12-06)
