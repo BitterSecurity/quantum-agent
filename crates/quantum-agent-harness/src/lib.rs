@@ -1,11 +1,11 @@
-//! Quantum Agent Harness is a Rust port of Deep Agents 0.7.41
-//! (<https://github.com/langchain-ai/deepagents>, MIT) on Quantum Agent.
+//! Quantum Agent Harness is a Rust library for building agents on Quantum Agent.
+//! Its agent design was inspired by [Deep Agents](https://github.com/langchain-ai/deepagents).
 //!
 //! [`create_quantum_agent`] builds an agent with a filesystem (`ls`, `read_file`, `write_file`,
-//! `edit_file`, `delete`, `glob`, `grep`), sub-agents (`task`) and context summarization, as
-//! upstream `create_deep_agent` does. Like upstream 0.7.41 it has no planning tool by default;
-//! [`TodoListMiddleware`] in [`QuantumAgentOpts::middleware`] adds `write_todos`. Modules follow the upstream `deepagents`
-//! package:
+//! `edit_file`, `delete`, `glob`, `grep`), sub-agents (`task`), and context summarization.
+//! It has no planning tool by default. [`TodoListMiddleware`] in
+//! [`QuantumAgentOpts::middleware`] adds `write_todos`. The modules map to familiar
+//! Deep Agents 0.7.41 APIs:
 //!
 //! - [`graph`] (`deepagents.graph`): [`create_quantum_agent`], [`QuantumAgentOpts`].
 //! - [`backends`] (`deepagents.backends`): where the filesystem tools keep files
@@ -17,9 +17,9 @@
 //!   harness runs on.
 //! - [`prelude`]: the names to build and run an agent, QuantumAgent's prelude included.
 //!
-//! The QuantumAgent crates the harness is built on are re-exported ([`quantum_agent`],
-//! [`quantum_agent_llm`]), so a project depends on this crate alone and gets the same
-//! QuantumAgent revision.
+//! The Quantum Agent dependencies are re-exported ([`quantum_agent`],
+//! [`quantum_agent_llm`]), so a project can use their types through this crate.
+//! See the repository's `PROVENANCE.md` for code origins and attribution.
 
 #![forbid(unsafe_code)]
 

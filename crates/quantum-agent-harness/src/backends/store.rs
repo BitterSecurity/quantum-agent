@@ -19,7 +19,7 @@ pub struct StoreBackend {
     pub store: Option<Store>,
 }
 
-const NO_STORE: &str = "StoreBackend must be used inside a LangGraph graph execution (e.g. via create_deep_agent), or initialized with an explicit store and namespace: StoreBackend(store=my_store, namespace=lambda _rt: ('filesystem',))";
+const NO_STORE: &str = "StoreBackend requires a store in the run context or an explicit store passed to StoreBackend::new(namespace, Some(store)).";
 
 /// `_validate_namespace`.
 fn validate_namespace(ns: &[String]) -> Result<(), String> {

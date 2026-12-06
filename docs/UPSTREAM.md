@@ -1,4 +1,4 @@
-# Upstream API mapping
+# Deep Agents API mapping
 
 This table maps public names in [Deep Agents 0.7.41](https://github.com/langchain-ai/deepagents) to Rust paths. Module paths follow upstream imports. For example, `deepagents.backends` corresponds to `quantum_agent_harness::backends`. The crate and module roots re-export the implemented names from upstream `__all__`. The `prelude` collects common agent creation and execution types.
 
@@ -12,7 +12,7 @@ This table maps public names in [Deep Agents 0.7.41](https://github.com/langchai
 | `FilesystemMiddleware`, `FilesystemPermission` | Same names in `middleware::filesystem` and `middleware::permissions` |
 | `MemoryMiddleware`, `RubricMiddleware` | Same names |
 | `GeneralPurposeSubagentProfile`, `HarnessProfile`, `register_harness_profile` | Same names in `profiles` |
-| `DeepAgentState`, `FsToolName`, `HarnessProfileConfig`, `ProviderProfile`, `register_provider_profile` | No Rust equivalents; the port does not expose these Python aliases, TypedDicts, or provider profiles |
+| `DeepAgentState`, `FsToolName`, `HarnessProfileConfig`, `ProviderProfile`, `register_provider_profile` | No Rust equivalents; the Rust API does not expose these Python aliases, TypedDicts, or provider profiles |
 
 ## `deepagents.backends`
 
