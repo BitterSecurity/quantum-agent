@@ -196,13 +196,27 @@ cargo run -p quantum-agent-examples --bin persistence
 
 Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
+## Benchmarks
+
+An [archived November 2026 comparison](benchmarks/historical-langgraph-rs.md) measured Python LangGraph 1.2.24 against an earlier `langgraph-rs` prototype on the same W1 ReAct task. At 16 concurrent agents without persistence, its three-run medians were:
+
+| Metric | Python LangGraph | Earlier `langgraph-rs` |
+| --- | ---: | ---: |
+| Process CPU per run | 113.0 ms | 14.7 ms |
+| Model-adjusted overhead p50 | 25.5 ms | 2.2 ms |
+| Steady anonymous process memory | 90.8 MB | 6.9 MB |
+
+In that historical workload, the Rust prototype recorded about 87% less process CPU per run, 91% less median model-adjusted overhead, and 92% less steady anonymous memory. The SQLite run did not establish a p99 latency advantage because its ranges overlapped.
+
+These historical figures are not measurements of the current Quantum Agent release. The source report's raw runs are unavailable in this repository. Read the [full table and measurement limits](benchmarks/historical-langgraph-rs.md), including SQLite results and three-run ranges. A separate [checkpoint backend comparison](benchmarks/README.md#checkpoint-backend-comparison) measures the public Quantum Agent source.
+
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `crates/` | Runtime, API server, SDK, CLI, storage, language-model building blocks, and supporting crates |
 | `examples/` | Runnable graphs, tools, persistence, and streaming examples |
-| [`benchmarks/`](benchmarks/README.md) | Reproducible checkpoint backend comparison and measured results |
+| [`benchmarks/`](benchmarks/README.md) | Historical LangGraph comparison and current checkpoint backend measurements |
 | `tools/check.sh` | Local verification script |
 
 The SDK crate is an HTTP client for Quantum Agent servers. The API crate hosts
