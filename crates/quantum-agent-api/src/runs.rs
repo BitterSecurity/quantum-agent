@@ -636,12 +636,20 @@ impl RunManager {
     }
 
     pub(crate) fn agui_lock(&self, thread_id: &str) -> Arc<tokio::sync::Mutex<()>> {
-        self.agui_locks.lock().unwrap().entry(thread_id.into()).or_default().clone()
+        self.agui_locks
+            .lock()
+            .unwrap()
+            .entry(thread_id.into())
+            .or_default()
+            .clone()
     }
 
     pub(crate) fn prune_agui_lock(&self, thread_id: &str) {
         let mut locks = self.agui_locks.lock().unwrap();
-        if locks.get(thread_id).is_some_and(|lock| Arc::strong_count(lock) == 1) {
+        if locks
+            .get(thread_id)
+            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+        {
             locks.remove(thread_id);
         }
     }
