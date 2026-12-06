@@ -218,6 +218,8 @@ These historical figures are not measurements of the current Quantum Agent relea
 | `examples/` | Runnable graphs, tools, persistence, and streaming examples |
 | [`benchmarks/`](benchmarks/README.md) | Historical LangGraph comparison and current checkpoint backend measurements |
 | `tools/check.sh` | Local verification script |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution and local test guidance |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | Crate release procedure and publish order |
 
 The SDK crate is an HTTP client for Quantum Agent servers. The API crate hosts
 compatible HTTP endpoints; applications can register their own graphs and tools.
