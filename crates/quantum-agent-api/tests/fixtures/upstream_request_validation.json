@@ -1,0 +1,4576 @@
+{
+ "source": "Captured validation and response shape from the reference production image (langgraph-api 0.18.3) on PostgreSQL",
+ "cases": [
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"thread_id\", \"status\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 422,
+   "detail": "\"CREATED_AT\" is not one of \"thread_id\", \"status\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"CREATED_AT\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_by\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_by\": 1}",
+   "status": 422,
+   "detail": "1 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 422,
+   "detail": "\"DESC\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"DESC\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_order\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 1001}",
+   "status": 422,
+   "detail": "1001 is greater than the maximum of 1000\n\nFailed validating \"maximum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1001"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"offset\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 0\n\nFailed validating \"minimum\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"offset\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"offset\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 422,
+   "detail": "\"y\" is not one of \"thread_id\", \"status\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"y\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"idle\", \"busy\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"extract\"]\n\nOn instance[\"extract\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "1 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"extract\"][\"additionalProperties\"]\n\nOn instance[\"extract\"][\"a\"]:\n    1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "-1 is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema[\"properties\"][\"exclude_metadata\"]\n\nOn instance[\"exclude_metadata\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/search",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_by\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_by\": 1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_order\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 1001}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": \"5\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 1.5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": true}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"offset\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"offset\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"idle\", \"busy\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"idle\", \"busy\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "-1 is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema[\"properties\"][\"exclude_metadata\"]\n\nOn instance[\"exclude_metadata\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/count",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"assistant_id\", \"created_at\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 422,
+   "detail": "\"CREATED_AT\" is not one of \"assistant_id\", \"created_at\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"CREATED_AT\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_by\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_by\": 1}",
+   "status": 422,
+   "detail": "1 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    1"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 422,
+   "detail": "\"DESC\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"DESC\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_order\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 1001}",
+   "status": 422,
+   "detail": "1001 is greater than the maximum of 1000\n\nFailed validating \"maximum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1001"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"offset\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 0\n\nFailed validating \"minimum\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"offset\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"offset\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 422,
+   "detail": "\"y\" is not one of \"assistant_id\", \"created_at\" or 3 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"y\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"select\"]\n\nOn instance[\"select\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/search",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_by\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_by\": 1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_order\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 1001}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": \"5\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 1.5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": true}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"offset\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"offset\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/count",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_by\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_by\": 1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_order\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 1001}",
+   "status": 422,
+   "detail": "1001 is greater than the maximum of 1000\n\nFailed validating \"maximum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1001"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"offset\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 0\n\nFailed validating \"minimum\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"offset\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"offset\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/versions",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"cron_id\", \"assistant_id\" or 5 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 422,
+   "detail": "\"CREATED_AT\" is not one of \"cron_id\", \"assistant_id\" or 5 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"CREATED_AT\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_by\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_by\": 1}",
+   "status": 422,
+   "detail": "1 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    1"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 422,
+   "detail": "\"DESC\" is not one of \"asc\" or \"desc\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    \"DESC\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_order\": null}",
+   "status": 422,
+   "detail": "null is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"sort_order\"]\n\nOn instance[\"sort_order\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 1001}",
+   "status": 422,
+   "detail": "1001 is greater than the maximum of 1000\n\nFailed validating \"maximum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1001"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"offset\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 0\n\nFailed validating \"minimum\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"offset\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"offset\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 422,
+   "detail": "\"y\" is not one of \"cron_id\", \"assistant_id\" or 5 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"sort_by\"]\n\nOn instance[\"sort_by\"]:\n    \"y\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"select\"]\n\nOn instance[\"select\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"properties\"][\"enabled\"]\n\nOn instance[\"enabled\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/search",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_by\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_by\": 1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_order\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 1001}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": \"5\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 1.5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": true}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"offset\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"offset\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"thread_id\"]\n\nOn instance[\"thread_id\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons/count",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"offset\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"offset\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"offset\"]\n\nOn instance[\"offset\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 422,
+   "detail": "5 is not of types \"array\", \"null\"\n\nFailed validating \"type\" in schema[\"properties\"][\"namespace_prefix\"]\n\nOn instance[\"namespace_prefix\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/store/items/search",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_by\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_by\": \"CREATED_AT\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_by\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_by\": 1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_order\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_order\": \"DESC\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_order\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": -1}",
+   "status": 422,
+   "detail": "-1 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    -1"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 1001}",
+   "status": 422,
+   "detail": "1001 is greater than the maximum of 1000\n\nFailed validating \"maximum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1001"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": \"5\"}",
+   "status": 422,
+   "detail": "\"5\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"5\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 1.5}",
+   "status": 422,
+   "detail": "1.5 is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    1.5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 2.0}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": null}",
+   "status": 422,
+   "detail": "null is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": true}",
+   "status": 422,
+   "detail": "true is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    true"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"offset\": -1}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"offset\": \"x\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"offset\": null}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_by\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 0, \"sort_by\": \"bogus\"}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 0, \"offset\": -1}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"sort_order\": \"x\", \"sort_by\": \"y\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"values\": 5, \"status\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"status\": \"bogus\", \"limit\": 0}",
+   "status": 422,
+   "detail": "0 is less than the minimum of 1\n\nFailed validating \"minimum\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    0"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"select\": 5, \"extract\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"select\"]\n\nOn instance[\"select\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"extract\": {\"a\": 1}, \"metadata\": null}",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"metadata\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"thread_id\": 5, \"enabled\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"namespace_prefix\": 5, \"limit\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"limit\"]\n\nOn instance[\"limit\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"namespace_prefix\": 5}",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 0, \"before\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"CheckpointConfig\"]\n\nOn instance[\"before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"checkpoint\": {\"thread_id\": 5, \"checkpoint_id\": 6}}",
+   "status": 422,
+   "detail": "6 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"CheckpointConfig\"][\"properties\"][\"checkpoint_id\"]\n\nOn instance[\"checkpoint\"][\"checkpoint_id\"]:\n    6"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"exclude_metadata\": -1, \"metadata\": [1]}",
+   "status": 422,
+   "detail": "[1] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    [1]"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": " ",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "\"x\"",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "NaN",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/history",
+   "body": "{\"limit\": 1} x",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=0",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=0",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=-1",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: -1"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=-1",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=abc",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: 'abc'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=abc",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit abc"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=1001",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=1001",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?offset=-1",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: -1"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?offset=-1",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?offset=abc",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: 'abc'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?offset=abc",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?status=bogus",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?status=bogus",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=1.5",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: '1.5'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=1.5",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit 1.5"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=%205%20",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=%205%20",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=+7",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=+7",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=1_0",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=1_0",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=1__0",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: '1__0'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=1__0",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit 1__0"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=18446744073709551616",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: 18446744073709551616"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=18446744073709551616",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=99999999999999999999999999999999999999999",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: 99999999999999999999999999999999999999999"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=99999999999999999999999999999999999999999",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=%C2%85x",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: '\\x85x'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=%C2%85x",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit x"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=%E2%80%8Bx",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: '\\u200bx'"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=%E2%80%8Bx",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit ​x"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/runs?limit=a'b",
+   "body": null,
+   "status": 400,
+   "detail": "invalid literal for int() with base 10: \"a'b\""
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{tid}/history?limit=a'b",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid limit a'b"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/not-a-uuid/runs?limit=abc",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid thread ID: must be a UUID"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/not-a-uuid/history?limit=abc",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid thread ID: must be a UUID"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/not-a-uuid/runs?limit=0",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid thread ID: must be a UUID"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/not-a-uuid/history?limit=0",
+   "body": null,
+   "status": 422,
+   "detail": "Invalid thread ID: must be a UUID"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/history?limit=1",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/runs?limit=1",
+   "body": null,
+   "status": 200
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/history?limit=18446744073709551616",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: 18446744073709551616"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/runs?limit=18446744073709551616",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: 18446744073709551616"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/history?limit=9223372036854775808",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: 9223372036854775808"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/history?limit=-9223372036854775809",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: -9223372036854775809"
+  },
+  {
+   "method": "GET",
+   "path": "/threads/{checkpointed_tid}/runs?limit=-9223372036854775809",
+   "body": null,
+   "status": 400,
+   "detail": "Value out of range: -9223372036854775809"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/not-a-uuid/history",
+   "body": "{\"limit\": \"x\"}",
+   "status": 422,
+   "detail": "Invalid thread ID: must be a UUID"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/not-a-uuid/versions",
+   "body": "{\"limit\": 0}",
+   "status": 422,
+   "detail": "Invalid assistant ID: must be a UUID"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"w1\", \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{\"metadata\": {}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/assistants/{aid}",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3de5-7873-beda-fcad0615730e/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3def-78e0-be98-d88aad2d4d2e/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3df8-7f73-a87e-a217c9887435/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e01-7130-a038-24f340922856/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e0a-7fc1-a65a-f6235004af34/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e15-7c21-bd03-d3192881c8fb/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e20-7eb0-b73c-7a3cd209a2be/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e2a-7591-ba7c-84c0d2e261b1/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e33-7fa0-b537-bb739ff52a3d/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e55-79c2-bbfd-3df0a41670a9/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e5d-76a1-be12-02139ae4fdba/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e6a-7412-b7cf-43a093ee19fd/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e75-72c2-b6f6-be4a7a5365ae/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"multitask_strategy\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"reject\", \"rollback\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"multitask_strategy\"]\n\nOn instance[\"multitask_strategy\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e7d-7890-af4a-299340c75b99/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e86-7d92-b5ec-ada6f3d42b20/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e8d-7061-abfe-349d889c611e/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e96-7332-8f0b-8c976a9f301a/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"if_not_exists\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"create\" or \"reject\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"if_not_exists\"]\n\nOn instance[\"if_not_exists\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3e9e-70d2-9bfb-988194475a5a/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3eab-7ac2-9f95-a00fc316e2de/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3eba-7f93-8bf2-9183f06d22ed/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3ed7-71e3-a843-a183868a7384/runs",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3ee3-7ee2-aca1-fef0f9d9a18c/runs",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3eec-7453-81ff-1b6cd926e534/runs",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3efb-7c83-9492-ffa68693da91/runs",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f04-7ee3-b518-9e2c3c47401f/runs",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f0f-7ed1-a84f-418df0b5f1b9/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f18-7310-b91e-1ce8c9e146fa/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f23-7fa2-ab2e-f9b7525742ac/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f2b-78a2-8953-c6e3ab9cf629/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f36-7813-8ace-57548bd097f5/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f41-7b00-817d-d2a579edf345/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f4d-7e20-8d70-4d3367fb12f0/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f58-7db3-a3e0-e0abbe37671c/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-3f63-7ba1-9a16-15da626c18ea/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4006-7df3-b072-8dc6f2e0196b/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-400f-7e52-a1d4-0295b51a35b3/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4017-79d3-8d45-e7bf12056b20/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-401f-7db2-85b1-0feca95f4b81/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"multitask_strategy\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"reject\", \"rollback\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"multitask_strategy\"]\n\nOn instance[\"multitask_strategy\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4027-7173-b62f-d81d3938c55f/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4033-7630-a8ec-5351124149ab/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-403b-7cc3-b923-400d36c1cdd4/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4052-70b1-8bf8-0eaf76a47df2/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"if_not_exists\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"create\" or \"reject\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"if_not_exists\"]\n\nOn instance[\"if_not_exists\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4064-7510-975c-3de8422e4318/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4078-7060-8820-15a0b1735d20/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-408b-7a00-bd45-23ec21e61148/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-414d-7630-93de-e1a17a2e3f90/runs/wait",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4155-7b60-808c-5b8e904a2b4a/runs/wait",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4160-75d2-bfcb-ee9c9a735e2e/runs/wait",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-416a-7613-a2c1-434be0104ed7/runs/wait",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4172-7493-8a5d-50d7afe46ead/runs/wait",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-417a-7640-ab1b-038c2b072049/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4182-7782-8fef-d85117820913/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-418a-70c3-a634-c7eb78d0eac9/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4191-7582-8f97-ddb60297b9f5/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-419c-7700-a38a-76e41b891acd/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-41a7-7592-bf30-38b4de4720cc/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-41ae-7fb1-9a9f-45d4d60d1e74/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-41b5-79b3-ac89-eee39923f611/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-41bd-7670-be3a-cfd634259adc/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-424f-7851-96a8-e38bce18a6d9/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-425a-7cc2-9d79-1337fec1029e/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4269-7ed2-ae2b-25d32a6882b8/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4274-70c0-aaae-2e56f594dcda/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"multitask_strategy\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"reject\", \"rollback\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"multitask_strategy\"]\n\nOn instance[\"multitask_strategy\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-428b-71d0-859e-d4a3f2ca724c/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4296-7c52-9acd-fb2e2947c22b/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-429f-7a52-bc54-f59f0b690d25/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-42aa-74d0-9f83-b8196c3e4a03/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"if_not_exists\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"create\" or \"reject\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"if_not_exists\"]\n\nOn instance[\"if_not_exists\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-42b5-7f31-9dc8-b2b04909b997/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-42bf-7741-a27b-29361077ae47/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-42c7-76d1-a99e-af782173cd10/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"][\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-435a-7a12-80bb-a81980a82876/runs/stream",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4362-74c1-88fc-155dfc8cc24d/runs/stream",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-4370-74c3-ad92-d266654fed9c/runs/stream",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-437a-7423-8b2b-4b689b3cc1ca/runs/stream",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateful\"]\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/01a242dd-438a-7a60-9263-06f15f07538e/runs/stream",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/wait",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"checkpoint_during\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"boolean\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"checkpoint_during\"]\n\nOn instance[\"checkpoint_during\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"after_seconds\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"number\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"after_seconds\"]\n\nOn instance[\"after_seconds\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/stream",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"multitask_strategy\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"reject\", \"rollback\" or 2 other candidates\n\nFailed validating \"enum\" in schema[\"properties\"][\"multitask_strategy\"]\n\nOn instance[\"multitask_strategy\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\", \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/runs/crons",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"context\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"configurable\": {\"a\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"a\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"context\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"configurable\": {\"a\\\\u0000b\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"a\\\\u0000b\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\u0000b\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"context\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[\"context\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"configurable\": {\"a\\\\U0000\": 1}}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"properties\"][\"configurable\"][\"propertyNames\"]\n\nOn instance[\"config\"][\"configurable\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": {\"a\\\\U0000\": 1}}",
+   "status": 422,
+   "detail": "\"a\\\\U0000\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"properties\"][\"config\"][\"propertyNames\"]\n\nOn instance[\"config\"]:\n    {\"a\\\\U0000\":1}"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"config\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"config\"]\n\nOn instance[\"config\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"context\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"context\"]\n\nOn instance[\"context\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"durability\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"sync\", \"async\" or \"exit\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"durability\"]\n\nOn instance[\"durability\"]:\n    \"bogus\""
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"stream_mode\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"stream_mode\"]\n\nOn instance[\"stream_mode\"]:\n    \"bogus\""
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"interrupt_before\": 5}",
+   "status": 422,
+   "detail": "5 is not valid under any of the schemas listed in the 'anyOf' keyword\n\nFailed validating \"anyOf\" in schema[\"properties\"][\"interrupt_before\"]\n\nOn instance[\"interrupt_before\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{\"enabled\": true, \"webhook\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"webhook\"]\n\nOn instance[\"webhook\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "null",
+   "status": 422,
+   "detail": "null is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    null"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "[]",
+   "status": 422,
+   "detail": "[] is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    []"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "5",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/runs/crons/{cron_id}",
+   "body": "{",
+   "status": 422,
+   "detail": "Invalid JSON in request body"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/batch",
+   "body": "[{\"assistant_id\": \"w1\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"context\": {\"a\\u0000b\": 1}}]",
+   "status": 422,
+   "detail": "\"a\\u0000b\" does not match \"^(?!.*\\\\[uU]0000)[^\\u0000]*$\"\n\nFailed validating \"pattern\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"][\"properties\"][\"context\"][\"propertyNames\"]\n\nOn instance[0][\"context\"]:\n    {\"a\\u0000b\":1}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"if_exists\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"raise\" or \"do_nothing\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"if_exists\"]\n\nOn instance[\"if_exists\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"thread_id\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"thread_id\"]\n\nOn instance[\"thread_id\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"ttl\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"ttl\"]\n\nOn instance[\"ttl\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"supersteps\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"supersteps\"]\n\nOn instance[\"supersteps\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/threads/{tid}",
+   "body": "{\"metadata\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"metadata\"]\n\nOn instance[\"metadata\"]:\n    5"
+  },
+  {
+   "method": "PATCH",
+   "path": "/threads/{tid}",
+   "body": "{\"ttl\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"object\"\n\nFailed validating \"type\" in schema[\"properties\"][\"ttl\"]\n\nOn instance[\"ttl\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/state",
+   "body": "{\"values\": 5, \"as_node\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"string\"\n\nFailed validating \"type\" in schema[\"properties\"][\"as_node\"]\n\nOn instance[\"as_node\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/state",
+   "body": "{\"checkpoint\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"CheckpointConfig\"]\n\nOn instance[\"checkpoint\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/state/checkpoint",
+   "body": "{\"checkpoint\": 5}",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"CheckpointConfig\"]\n\nOn instance[\"checkpoint\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/{tid}/state/checkpoint",
+   "body": "{}",
+   "status": 422,
+   "detail": "\"checkpoint\" is a required property\n\nFailed validating \"required\" in schema\n\nOn instance:\n    {}"
+  },
+  {
+   "method": "POST",
+   "path": "/threads/prune",
+   "body": "{\"thread_ids\": [], \"strategy\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"delete\" or \"keep_latest\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"strategy\"]\n\nOn instance[\"strategy\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/threads/prune",
+   "body": "{}",
+   "status": 422,
+   "detail": "\"thread_ids\" is a required property\n\nFailed validating \"required\" in schema\n\nOn instance:\n    {}"
+  },
+  {
+   "method": "POST",
+   "path": "/assistants/{aid}/latest",
+   "body": "{\"version\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"version\"]\n\nOn instance[\"version\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/batch",
+   "body": "{}",
+   "status": 422,
+   "detail": "{} is not of type \"array\"\n\nFailed validating \"type\" in schema\n\nOn instance:\n    {}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/batch",
+   "body": "[5]",
+   "status": 422,
+   "detail": "5 is not of type \"object\"\n\nFailed validating \"type\" in schema[\"components\"][\"schemas\"][\"RunCreateStateless\"]\n\nOn instance[0]:\n    5"
+  },
+  {
+   "method": "PUT",
+   "path": "/store/items",
+   "body": "{\"namespace\": 5, \"key\": \"k\", \"value\": {}}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"namespace\"]\n\nOn instance[\"namespace\"]:\n    5"
+  },
+  {
+   "method": "PUT",
+   "path": "/store/items",
+   "body": "{\"namespace\": [\"s\"], \"key\": \"k\"}",
+   "status": 422,
+   "detail": "\"value\" is a required property\n\nFailed validating \"required\" in schema\n\nOn instance:\n    {\"key\":\"k\",\"namespace\":[\"s\"]}"
+  },
+  {
+   "method": "DELETE",
+   "path": "/store/items",
+   "body": "{}",
+   "status": 422,
+   "detail": "\"key\" is a required property\n\nFailed validating \"required\" in schema\n\nOn instance:\n    {}"
+  },
+  {
+   "method": "DELETE",
+   "path": "/store/items",
+   "body": "{\"namespace\": 5, \"key\": \"k\"}",
+   "status": 422,
+   "detail": "5 is not of type \"array\"\n\nFailed validating \"type\" in schema[\"properties\"][\"namespace\"]\n\nOn instance[\"namespace\"]:\n    5"
+  },
+  {
+   "method": "POST",
+   "path": "/store/namespaces",
+   "body": "{\"max_depth\": \"x\"}",
+   "status": 422,
+   "detail": "\"x\" is not of type \"integer\"\n\nFailed validating \"type\" in schema[\"properties\"][\"max_depth\"]\n\nOn instance[\"max_depth\"]:\n    \"x\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{\"thread_id\": \"{tid}\"}",
+   "status": 422,
+   "detail": "{\"thread_id\":\"{tid}\"} is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema\n\nOn instance:\n    {\"thread_id\":\"{tid}\"}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{}",
+   "status": 422,
+   "detail": "{} is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema\n\nOn instance:\n    {}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{\"run_ids\": [\"00000000-0000-4000-8000-00000000abcd\"]}",
+   "status": 422,
+   "detail": "{\"run_ids\":[\"00000000-0000-4000-8000-00000000abcd\"]} is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema\n\nOn instance:\n    {\"run_ids\":[\"00000000-0000-4000-8000-00000000abcd\"]}"
+  },
+  {
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{\"status\": \"bogus\"}",
+   "status": 422,
+   "detail": "\"bogus\" is not one of \"pending\", \"running\" or \"all\"\n\nFailed validating \"enum\" in schema[\"properties\"][\"status\"]\n\nOn instance[\"status\"]:\n    \"bogus\""
+  },
+  {
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{\"thread_id\": \"{tid}\", \"status\": \"all\"}",
+   "status": 422,
+   "detail": "When providing a 'status', 'thread_id' and 'run_ids' must be omitted. The 'status' parameter cancels all runs with the given status, regardless of thread or run ID."
+  }
+ ]
+}

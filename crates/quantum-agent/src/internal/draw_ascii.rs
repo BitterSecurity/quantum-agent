@@ -6,8 +6,8 @@
 //! One deliberate choice: grandalf builds a component's edge set with a Python `set()` of edge
 //! objects, so the order dummy vertices enter their layers (and the order edges are painted)
 //! follows object addresses — upstream's own output changes between runs for about one graph in
-//! six. The port uses the graph's edge order, which is what upstream produces when that set keeps
-//! insertion order.
+//! six. This implementation uses the graph's edge order, matching the reference when that set
+//! keeps insertion order.
 
 use std::collections::HashMap;
 

@@ -1,20 +1,19 @@
-//! `PostgresSaver` port (`langgraph-checkpoint-postgres` 3.2.1, `checkpoint/postgres/__init__.py`,
-//! `base.py`, MIT): the same tables, the same SQL, the same row contents.
+//! `PostgresSaver` stores checkpoints and writes in PostgreSQL tables compatible with
+//! existing checkpoint records.
 //!
 //! - `put`: primitive channel values (None/str/int/float/bool) stay inline in the checkpoint
 //!   JSONB; every other value of a channel in `new_versions` becomes a `checkpoint_blobs` row
-//!   (msgpack). Upstream sends the blob inserts and the checkpoint upsert in one psycopg
-//!   pipeline block, which the server runs as one implicit transaction (one commit); the port
-//!   sends them as one statement (a CTE over `unnest`), also one commit.
+//!   (msgpack). Blob inserts and the checkpoint upsert run in one statement (a CTE over
+//!   `unnest`) and commit together.
 //! - `put_writes`: one `checkpoint_writes` row per write; upsert when every write is a special
 //!   channel, else insert-or-ignore. One multi-row statement per call (one commit), as above.
-//! - `latest`: upstream `SELECT_SQL` verbatim (checkpoint row + blobs joined on
+//! - `latest`: a checkpoint row and blobs joined on
 //!   `channel_versions` + pending writes, one round trip).
 //!
-//! Versions are written as upstream's `"{n:032}.{fraction}"` strings.
+//! Versions are written as `"{n:032}.{fraction}"` strings.
 //!
 //! Saves (`put`, `put_writes`) made around the same time commit together, one statement over the
-//! three tables, as the server's upstream checkpointer batches them (environment variables
+//! three tables. Batching uses the environment variables
 //! `CHECKPOINT_BATCH_DELAY`, `CHECKPOINT_MAX_BATCH_SIZE`). The shallow saver does not batch.
 
 use std::collections::HashMap;

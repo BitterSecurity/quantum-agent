@@ -1,6 +1,5 @@
-//! Upstream how-to: [Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts), approve or reject.
 //! A node pauses the run with `interrupt`, the caller reads the interrupt, and
-//! `Input::Resume` (upstream's `Command(resume=…)`) continues it with the human's answer.
+//! `Input::Resume` continues it with the human's answer.
 
 use quantum_agent::prelude::*;
 use serde::{Deserialize, Serialize};

@@ -1,6 +1,5 @@
-//! QuantumAgent SDK, a Rust port of the LangGraph Python SDK (`langgraph_sdk` 0.4.14, MIT): an
-//! async client for the LangGraph Server API (assistants, threads, runs, crons, store), with SSE
-//! streaming and the same reconnect behaviour.
+//! Quantum Agent SDK is an async client for assistants, threads, runs, crons,
+//! and stores. It supports SSE streaming and reconnecting subscriptions.
 //!
 //! ```no_run
 //! # async fn demo() -> Result<(), quantum_agent_sdk::Error> {
@@ -51,7 +50,7 @@ pub use schema::*;
 pub use sse::StreamPart;
 pub use util::{RequestOptions, truthy};
 
-/// The SDK version this crate mirrors.
+/// The compatibility version in the SDK's User-Agent header.
 pub const VERSION: &str = "0.4.14";
 
 /// Headers the caller may not set (`RESERVED_HEADERS`).

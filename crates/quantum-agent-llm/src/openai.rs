@@ -3117,7 +3117,7 @@ fn tls_config() -> Result<rustls::ClientConfig, Fail> {
 }
 
 /// langchain-openai's bundled model profiles (`langchain_openai/data/_profiles.py`,
-/// `_PROFILES`, as dumped to JSON by `facade/dump_openai_profiles.py`).
+/// `_PROFILES`, captured as JSON for this crate).
 static OPENAI_PROFILES: std::sync::LazyLock<Map<String, Value>> =
     std::sync::LazyLock::new(|| serde_json::from_str(include_str!("data/openai_profiles.json")).expect("bundled model profiles"));
 

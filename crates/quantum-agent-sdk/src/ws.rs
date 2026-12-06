@@ -1,5 +1,4 @@
-//! The v3 thread stream's WebSocket event transport (`stream/transport/ws.py`
-//! `ProtocolWebSocketTransport.open_event_stream`): one connection per filtered event stream
+//! The v3 thread stream's WebSocket event transport: one connection per filtered event stream
 //! to `ws(s)://…/threads/{id}/stream/events`. The first frame is the subscription, wrapped in a
 //! `subscription.subscribe` command (`{"id": 1, …}`), as the server treats every inbound frame
 //! as a protocol command; every inbound frame that is a JSON object is an event (the

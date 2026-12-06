@@ -1,0 +1,69 @@
+[package]
+name = "quantum-agent-api"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "HTTP server and runtime integration for Quantum Agent applications"
+license = "MIT AND Apache-2.0 AND Elastic-2.0"
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "quantum_agent_api"
+path = "src/lib.rs"
+
+[features]
+default = ["postgres"]
+# Postgres-backed records (`PgMeta`), checkpointer (`PgSaver`) and store (`PostgresStore`).
+postgres = ["dep:quantum-agent-checkpoint-postgres", "dep:tokio-postgres", "dep:deadpool-postgres", "dep:redis"]
+# TLS for the Postgres (`sslmode=require`) and Redis (`rediss://`) connections (tls.rs)
+tls = ["postgres", "quantum-agent-checkpoint-postgres/tls", "dep:rustls", "redis/tokio-rustls-comp"]
+# `/profile` flamegraphs; without it `/profile` (mounted by `FF_PYSPY_PROFILING_ENABLED`) answers 500
+profiling = ["dep:pprof"]
+
+[dependencies]
+quantum-agent = { path = "../quantum-agent", version = "=0.0.1" }
+quantum-agent-checkpoint-postgres = { path = "../quantum-agent-checkpoint-postgres", version = "=0.0.1", optional = true }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+indexmap = { workspace = true, features = ["serde"] }
+uuid = { workspace = true, features = ["v4", "v5", "v7"] }
+async-trait = "0.1"
+futures = { workspace = true }
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+tower-http = { version = "0.6", features = ["trace", "catch-panic", "request-id", "util", "cors", "fs"] }
+tower = { version = "0.5", features = ["util"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# `get_client()` without a URL inside hosted graphs: the in-process transport (`loopback.rs`)
+quantum-agent-sdk = { path = "../quantum-agent-sdk", version = "=0.0.1" }
+http-body-util = "0.1"
+url = "2"
+base64 = "0.22"
+# MCP elicitation: request-state tokens and verifiers, question digests
+getrandom = "0.3"
+hmac = "0.13"
+sha2 = "0.11"
+# A2UI v0.9 schema validation (the library upstream's `jsonschema_rs` wraps); no remote `$ref` fetching
+jsonschema = { version = "0.58", default-features = false }
+pprof = { version = "0.15", features = ["flamegraph"], optional = true }
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1"], optional = true }
+deadpool-postgres = { version = "0.14", optional = true }
+# the production stack's cross-instance channel (`REDIS_URI`, `cluster_redis.rs`)
+redis = { version = "0.32", default-features = false, features = ["aio", "tokio-comp", "connection-manager"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# `PR_SET_PTRACER` for `quantum-agent dev --debug-port` (a safe wrapper: the crate forbids unsafe code)
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["process"] }

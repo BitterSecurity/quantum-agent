@@ -1,8 +1,10 @@
-# QuantumAgent
+# Quantum Agent
 
-QuantumAgent is a Rust port of [LangGraph](https://github.com/langchain-ai/langgraph) 1.2.24. It provides state graphs, checkpoints, interrupts, streaming, a functional API, long-term stores, and graph building blocks. Its modules follow the upstream import paths. For example, `langgraph.graph` corresponds to `quantum_agent::graph`.
+Quantum Agent is a Rust framework for building stateful agents. It provides graphs, checkpoints, interrupts, streaming, a functional API, long-term stores, and tools. Applications can define their own graph nodes and tools in Rust.
 
-This repository contains the runtime and graph building blocks. [Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) builds agents with `create_quantum_agent` on top of them.
+Quantum Agent was inspired by [LangGraph](https://github.com/langchain-ai/langgraph).
+
+This repository contains the runtime, API server, SDK, CLI, and graph building blocks. [Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) builds agents with `create_quantum_agent` on top of them.
 
 Use the crates.io packages with Rust 1.100 or later.
 
@@ -25,9 +27,12 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 - Rust 1.100 or newer is required.
 - This repository's `.cargo/config.toml` sets `LIBSQLITE3_FLAGS=-DHAVE_FDATASYNC=1`. Cargo does not apply that setting to downstream projects. Add the same `[env]` setting to your project's `.cargo/config.toml` if you need the same SQLite build.
 
+The HTTP server is available as `quantum-agent-api = "=0.0.1"`. Install the
+project CLI with `cargo install quantum-agent-cli --version 0.0.1`.
+
 ## Run your first graph
 
-This graph follows the upstream [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart). The `agent` node calls a model, `tools_condition` routes tool calls to `ToolNode`, and `tools` returns to `agent`. `GenericFakeChatModel` returns fixed responses, so the example runs without a network connection.
+The `agent` node calls a model, `tools_condition` routes tool calls to `ToolNode`, and `tools` returns to `agent`. `GenericFakeChatModel` returns fixed responses, so the example runs without a network connection.
 
 ```rust
 use std::sync::Arc;
@@ -131,7 +136,7 @@ for (thread, line) in turns {
 
 ## Human-in-the-loop
 
-Call `ctx.interrupt(value)` in a node to pause execution. Resume the same thread with `Input::Resume(answer)`, corresponding to upstream `Command(resume=answer)`.
+Call `ctx.interrupt(value)` in a node to pause execution. Resume the same thread with `Input::Resume(answer)`.
 
 ```rust
 builder.add_node("approval", |state: Approval, ctx: NodeCtx| async move {
@@ -169,21 +174,21 @@ A node emits `custom` events with `ctx.write(value)`. A model invoked with `Mode
 
 ## Examples
 
-Each example in `examples/` follows an upstream guide. All examples run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/expected/`.
+All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/expected/`.
 
-| Example | Upstream guide | Demonstrates |
-|---|---|---|
-| `quickstart` | [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart) | A ReAct graph with a model node, `ToolNode`, and `tools_condition` |
-| `graph_api` | [use-graph-api](https://docs.langchain.com/oss/python/langgraph/use-graph-api), [graph-api-control-flow](https://docs.langchain.com/oss/python/langgraph/graph-api-control-flow), [graph-api-visualize](https://docs.langchain.com/oss/python/langgraph/graph-api-visualize) | Typed state, reducers, conditional edges, and Mermaid output |
-| `persistence` | [persistence](https://docs.langchain.com/oss/python/langgraph/persistence), [use-time-travel](https://docs.langchain.com/oss/python/langgraph/use-time-travel) | Thread state, `get_state_history`, `update_state`, and checkpoint replay |
-| `interrupts` | [interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) | Pausing with `interrupt` and resuming with approval or rejection |
-| `streaming` | [streaming](https://docs.langchain.com/oss/python/langgraph/streaming) | Concurrent `updates`, `custom`, `messages`, and `values` streams |
-| `subgraphs` | [use-subgraphs](https://docs.langchain.com/oss/python/langgraph/use-subgraphs) | Subgraphs that share state and subgraphs with separate state |
-| `map_reduce` | [graph-api-send-command](https://docs.langchain.com/oss/python/langgraph/graph-api-send-command) | Distributing work with `Send`, combining results with a reducer, and routing with `Command` |
-| `functional_api` | [functional-api](https://docs.langchain.com/oss/python/langgraph/functional-api) | Parallel `task` calls, `interrupt` in an `entrypoint`, and `previous` |
-| `memory_store` | [stores](https://docs.langchain.com/oss/python/langgraph/stores), [add-memory](https://docs.langchain.com/oss/python/langgraph/add-memory) | Memory across threads and a user ID in the run context |
-| `react_agent` | [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart), [add-memory](https://docs.langchain.com/oss/python/langgraph/add-memory) | A ReAct graph with a system prompt and thread memory |
-| `tools` | [workflows-agents](https://docs.langchain.com/oss/python/langgraph/workflows-agents), [graph-api-send-command](https://docs.langchain.com/oss/python/langgraph/graph-api-send-command) | Tools that read graph state or update it with `Command` |
+| Example | Demonstrates |
+| --- | --- |
+| `quickstart` | A ReAct graph with a model node, `ToolNode`, and `tools_condition` |
+| `graph_api` | Typed state, reducers, conditional edges, and Mermaid output |
+| `persistence` | Thread state, history, updates, and checkpoint replay |
+| `interrupts` | Pausing and resuming with approval or rejection |
+| `streaming` | Concurrent `updates`, `custom`, `messages`, and `values` streams |
+| `subgraphs` | Subgraphs with shared or separate state |
+| `map_reduce` | Distributing work with `Send`, reducers, and routing with `Command` |
+| `functional_api` | Parallel tasks, interrupts, and prior values |
+| `memory_store` | Memory across threads and a user ID in the run context |
+| `react_agent` | A ReAct graph with a system prompt and thread memory |
+| `tools` | Tools that read graph state or update it with `Command` |
 
 ```sh
 cargo run -p quantum-agent-examples --bin persistence
@@ -191,20 +196,25 @@ cargo run -p quantum-agent-examples --bin persistence
 
 Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
-## Migrate from LangGraph
-
-See [the API mapping](docs/UPSTREAM.md) for LangGraph names and their QuantumAgent equivalents. [Provenance](PROVENANCE.md) records the source packages and [NOTICE](NOTICE) records copyright attribution.
-
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| `crates/` | Runtime, storage, SDK, language-model building blocks, and supporting crates |
-| `examples/` | Runnable examples based on upstream guides |
-| `docs/` | Upstream API mapping |
+| `crates/` | Runtime, API server, SDK, CLI, storage, language-model building blocks, and supporting crates |
+| `examples/` | Runnable graphs, tools, persistence, and streaming examples |
 | `tools/check.sh` | Local verification script |
 
-The SDK crate is an HTTP client for LangGraph-compatible servers. This source release does not include a server or CLI binary.
+The SDK crate is an HTTP client for Quantum Agent servers. The API crate hosts
+compatible HTTP endpoints; applications can register their own graphs and tools.
+
+## Licenses
+
+The independently authored Rust implementation and the core crates use MIT.
+The API crate also includes A2UI JSON assets under Apache-2.0 and request
+schemas plus captured response fixtures distributed under Elastic-2.0. The
+Elastic-2.0 terms restrict providing the covered software as a hosted or
+managed service. Read the [API NOTICE](crates/quantum-agent-api/NOTICE) and
+its license files before using the API crate in a hosted product.
 
 ```sh
 tools/check.sh --services

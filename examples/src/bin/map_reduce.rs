@@ -1,4 +1,3 @@
-//! Upstream how-to: [Send and Command](https://docs.langchain.com/oss/python/langgraph/graph-api-send-command).
 //! A conditional edge sends one task per subject, each with its own input. The tasks run in
 //! the same step and a reducer collects their results. A node then updates the state and ends
 //! the run with one `Command`.

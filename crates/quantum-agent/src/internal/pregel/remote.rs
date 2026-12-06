@@ -1,8 +1,8 @@
-//! `RemoteGraph` (port of `langgraph/pregel/remote.py`, LangGraph 1.2.22, MIT): a graph served
-//! by a LangGraph Server, driven through [`quantum_agent_sdk`], that behaves like a local graph and
+//! `RemoteGraph` represents a graph served by a compatible remote server. It uses
+//! [`quantum_agent_sdk`], behaves like a local graph, and
 //! can be a node of a local [`crate::StateGraph`] ([`RemoteGraph::node`]).
 //!
-//! As a node it does what upstream's does: the parent task's config (thread id, user
+//! As a node, the parent task's config (thread id, user
 //! configurable keys, metadata, tags) goes to the remote run, so the remote thread is the
 //! parent's thread id (`if_not_exists="create"`); with a parent streaming `subgraphs`, the
 //! remote run streams subgraphs too and its parts are relayed to the parent stream under the
@@ -17,7 +17,7 @@
 //! (`distributed_tracing=True`): `stream` / `invoke` / `stream_events_v3` merge the current
 //! trace's headers into the request headers (`_merge_tracing_headers`); the "current run tree"
 //! is [`RemoteGraphOptions::trace_headers`] or, without one, the headers of the enclosing
-//! [`trace_scope`]. `bulk_update_state` raises `NotImplementedError`, as upstream.
+//! [`trace_scope`]. `bulk_update_state` raises `NotImplementedError`.
 
 pub mod blocking;
 

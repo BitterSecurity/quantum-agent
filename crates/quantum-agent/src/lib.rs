@@ -1,6 +1,5 @@
-//! QuantumAgent: a Rust port of [LangGraph](https://github.com/langchain-ai/langgraph) 1.2.24
-//! (MIT) with a dynamic core that keeps the Python semantics. Modules sit at upstream's import
-//! paths: `langgraph.graph` is [`graph`], `langgraph.types` is [`types`], and so on.
+//! Quantum Agent is a Rust framework for building stateful agents with graphs,
+//! checkpoints, streaming, and tools.
 //!
 //! - [`graph::StateGraph`] builds a graph from async node functions and path functions.
 //! - [`pregel::invoke`] runs one invocation on a thread of a [`checkpoint::base::Saver`] and
@@ -65,8 +64,7 @@ pub mod pycompat {
 
 pub use indexmap;
 
-/// The upstream LangGraph (Python) release this crate ports; reported where upstream reports
-/// its installed `langgraph` version.
+/// The compatibility version reported in server metadata.
 pub const UPSTREAM_VERSION: &str = "1.2.24";
 
 #[doc(hidden)]

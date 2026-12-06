@@ -1,4 +1,4 @@
-//! `spec/test_delta_channel_history.py` (+ `spec/_delta_fixtures.py`): DELTA_CHANNEL_HISTORY
+//! DELTA_CHANNEL_HISTORY
 //! capability tests (`get_delta_channel_history` contract).
 
 use serde_json::{Value, json};

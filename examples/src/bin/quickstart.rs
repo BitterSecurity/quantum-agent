@@ -1,5 +1,4 @@
-//! Upstream how-to: the [quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart)
-//! agent.
+//! Build an agent graph with a model node and tool routing.
 
 use std::sync::Arc;
 

@@ -1,6 +1,8 @@
-# LangGraph to QuantumAgent API mapping
+# API name mapping
 
-QuantumAgent follows the module layout of LangGraph. For example, `langgraph.graph` corresponds to `quantum_agent::graph`, and `langgraph.types` corresponds to `quantum_agent::types`. The examples in this repository show the APIs in runnable Rust code.
+This table helps readers locate Rust APIs when they know the corresponding
+LangGraph Python names. It lists similar entry points, not verified behavioral
+equivalence. The examples in this repository show the Rust APIs in runnable code.
 
 The core exports commonly used types through `quantum_agent::prelude::*`. The `quantum-agent-llm` crate exports `ToolNode`, `tools_condition`, and `ValidationNode` at its root. It also provides `tool::{tool_fn, ToolOutput, ToolRef, ToolRuntime}`, `chat_model::{ChatModel, ChatModelRef, ModelRequest}`, message helpers, and `fake_chat_models::GenericFakeChatModel`.
 

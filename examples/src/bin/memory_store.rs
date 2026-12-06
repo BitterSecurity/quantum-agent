@@ -1,4 +1,3 @@
-//! Upstream how-to: [Stores](https://docs.langchain.com/oss/python/langgraph/stores) and [long-term memory](https://docs.langchain.com/oss/python/langgraph/add-memory).
 //! A store keeps data across threads. Nodes reach it with `ctx.store()` and read the user id
 //! from the run context, so a memory saved in one conversation is found in the next.
 

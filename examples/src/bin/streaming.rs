@@ -1,4 +1,3 @@
-//! Upstream how-to: [Streaming](https://docs.langchain.com/oss/python/langgraph/streaming).
 //! One run streams `updates` (what each node wrote), `custom` (data a node sends with the stream
 //! writer), `messages` (chat model tokens) and `values` (the whole state after each step).
 

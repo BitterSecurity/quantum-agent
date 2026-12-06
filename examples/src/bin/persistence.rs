@@ -1,5 +1,3 @@
-//! Upstream how-to: [Persistence](https://docs.langchain.com/oss/python/langgraph/persistence), [view thread state and
-//! history](https://docs.langchain.com/oss/python/langgraph/add-memory) and [time travel](https://docs.langchain.com/oss/python/langgraph/use-time-travel).
 //! A checkpointer keeps each thread's state between runs. Read it back with `get_state` and
 //! `get_state_history`, edit it with `update_state`, and replay from an earlier checkpoint.
 

@@ -1,4 +1,4 @@
-//! `spec/test_put_writes.py`: PUT_WRITES capability tests (`put_writes` + pending writes).
+//! PUT_WRITES capability tests (`put_writes` + pending writes).
 
 use std::collections::BTreeSet;
 

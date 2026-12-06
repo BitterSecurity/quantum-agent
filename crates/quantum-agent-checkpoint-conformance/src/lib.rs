@@ -236,7 +236,7 @@ impl Report {
         print!("{self}");
     }
 
-    /// `to_dict()`: the JSON form `conformance_run.py` writes.
+    /// `to_dict()`: the JSON form used by the conformance report.
     pub fn to_json(&self) -> Value {
         let results: serde_json::Map<String, Value> = self
             .results

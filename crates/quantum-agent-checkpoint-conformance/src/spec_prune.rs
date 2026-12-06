@@ -1,4 +1,4 @@
-//! `spec/test_prune.py`: PRUNE capability tests (`prune(thread_ids, strategy)`).
+//! PRUNE capability tests (`prune(thread_ids, strategy)`).
 
 use serde_json::json;
 

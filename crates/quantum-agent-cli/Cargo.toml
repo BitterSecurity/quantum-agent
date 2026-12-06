@@ -1,0 +1,31 @@
+[package]
+name = "quantum-agent-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Command-line tools for Quantum Agent projects"
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "quantum-agent"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+serde_json = { workspace = true }
+indexmap = { workspace = true }
+toml = "0.9"
+anyhow = "1"
+strsim = "0.11"
+dotenvy = "0.15"
+notify = "8"
+signal-hook = "0.3"
+nix = { version = "0.30", features = ["signal"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

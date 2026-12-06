@@ -1,4 +1,4 @@
-//! `spec/test_copy_thread.py`: COPY_THREAD capability tests.
+//! COPY_THREAD capability tests.
 
 use serde_json::{Value, json};
 

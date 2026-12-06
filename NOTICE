@@ -1,18 +1,15 @@
-QuantumAgent
-Copyright (c) 2026 QuantumAgent authors
+Quantum Agent
+Copyright (c) 2026 Quantum Agent authors
 
-This product is a Rust port of LangGraph (https://github.com/langchain-ai/langgraph),
-Copyright (c) 2024 LangChain, Inc., released under the MIT License (see LICENSE).
+Parts of this source use MIT-licensed work copyrighted by LangChain, Inc.
+Copyright (c) 2024 LangChain, Inc. The required copyright and license
+terms are retained in LICENSE.
 
-The crates of this repository port these upstream packages:
+Quantum Agent is maintained as a separate Rust agent runtime framework.
+PROVENANCE.md records the source lineage and versions used during development.
 
-  langgraph                         1.2.24
-  langgraph-prebuilt                1.1.3
-  langgraph-checkpoint              4.3.2
-  langgraph-checkpoint-sqlite       3.1.3
-  langgraph-checkpoint-postgres     3.2.1
-  langgraph-checkpoint-conformance  (the conformance suite of the checkpoint packages)
-  langgraph-sdk                     0.4.14
-
-The port was developed in a private repository. PROVENANCE.md records the
-upstream package versions represented by this public source release.
+The independently authored quantum-agent-api Rust implementation is MIT.
+Its generated request schemas and captured response fixtures are distributed
+under Elastic License 2.0, which restricts hosted or managed service use of
+the covered software. Its modified A2UI JSON assets are Apache-2.0. See
+crates/quantum-agent-api/NOTICE and the license texts in that crate.

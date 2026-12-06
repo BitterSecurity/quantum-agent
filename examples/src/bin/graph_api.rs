@@ -1,5 +1,3 @@
-//! Upstream how-to: [Use the graph API](https://docs.langchain.com/oss/python/langgraph/use-graph-api), with
-//! [conditional edges](https://docs.langchain.com/oss/python/langgraph/graph-api-control-flow) and [visualization](https://docs.langchain.com/oss/python/langgraph/graph-api-visualize).
 //! A typed state with a reducer, nodes, a conditional edge that loops, and the graph as Mermaid.
 
 use quantum_agent::graph::PathMap;
