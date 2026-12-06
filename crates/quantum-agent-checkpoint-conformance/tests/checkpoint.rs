@@ -1,6 +1,4 @@
-//! Upstream's checkpoint-conformance suite (`checkpoint::conformance`) on the in-crate savers. The
-//! expected results are those `facade/conformance_run.py` records for the same savers in
-//! `report/gates/conformance.json` (`rust-memory`, `rust-custom`: FULL, 9/9).
+//! Run the checkpoint conformance suite against the in-crate memory and custom savers.
 
 use std::sync::Arc;
 

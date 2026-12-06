@@ -1,4 +1,3 @@
-//! Upstream how-to: [Use subgraphs](https://docs.langchain.com/oss/python/langgraph/use-subgraphs).
 //! A compiled graph added as a node shares state keys with its parent. A graph with a different
 //! state is called from inside a node, which maps the state in and out.
 

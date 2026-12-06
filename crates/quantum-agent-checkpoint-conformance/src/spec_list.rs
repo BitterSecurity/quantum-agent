@@ -1,4 +1,4 @@
-//! `spec/test_list.py`: LIST capability tests (`list` with filters, `before`, `limit`).
+//! LIST capability tests (`list` with filters, `before`, `limit`).
 
 use std::collections::BTreeSet;
 

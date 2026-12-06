@@ -1,9 +1,9 @@
-# quantum-agent-sdk: deviations from `langgraph_sdk` 0.4.14
+# Quantum Agent SDK behavior and limits
 
-- The SDK includes the data-only handler types `handlers::{Priority, PriorityContext, PrioritySettings, DecryptResult}`. A compatible server supplies the handler implementation.
-- `Timeout.write` is accepted but not applied: `reqwest` has no per-write timeout hook (request bodies are in-memory buffers). `connect`, `read` and `pool` (100 in-flight requests per client, as httpx's default pool) are applied.
-- The v3 WebSocket handshake also carries the client's default headers (user agent, `x-api-key`, custom headers); upstream sends only the session's headers and cookies, so an API-key-protected server would reject it.
-- List responses decode into `Vec<T>` of lenient views; a non-list body is a `Decode` error where upstream returns whatever JSON came back.
-- `runs.wait(raise_error=True)` on an errored run is `Error::Run` (upstream: a bare `Exception` with the same `"{error}: {message}"` text).
-- A subscription whose `run.start` fails (or exceeds `run_start_timeout`) ends without events: `EventStream` items are events, not results (upstream raises from the iterator).
-- Subscription queues are unbounded (upstream: `max_queue_size=1024`, overflow drops the shared stream).
+- The SDK provides the data types `handlers::{Priority, PriorityContext, PrioritySettings, DecryptResult}`. The server implements the handlers.
+- `Timeout.write` is accepted but does not set a separate write timeout. Request bodies use in-memory buffers. `Timeout.connect` and `Timeout.read` apply; each client permits up to 100 in-flight requests.
+- The v3 WebSocket handshake includes the client's default headers, including the user agent, `x-api-key`, and custom headers.
+- List responses must be JSON arrays. A different JSON shape returns `Error::Decode`.
+- `runs.wait(raise_error = true)` returns `Error::Run` when the run fails.
+- A subscription ends without events if `run.start` fails or exceeds `run_start_timeout`. `EventStream` items contain events, not results.
+- Subscription queues are unbounded.

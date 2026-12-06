@@ -1,4 +1,4 @@
-//! `spec/test_get_tuple.py`: GET_TUPLE capability tests.
+//! GET_TUPLE capability tests.
 
 use serde_json::{Value, json};
 

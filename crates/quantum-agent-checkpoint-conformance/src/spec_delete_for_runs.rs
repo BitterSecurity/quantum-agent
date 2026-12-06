@@ -1,4 +1,4 @@
-//! `spec/test_delete_for_runs.py`: DELETE_FOR_RUNS capability tests.
+//! DELETE_FOR_RUNS capability tests.
 
 use std::collections::BTreeSet;
 

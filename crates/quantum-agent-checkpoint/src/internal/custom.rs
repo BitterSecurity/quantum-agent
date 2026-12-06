@@ -286,8 +286,7 @@ impl CheckpointSaver for BaseSaver {
 
 /// A small checkpointer written only against [`BaseCheckpointSaver`] (like a user's custom
 /// saver): checkpoints in a sorted map per (thread, namespace), writes per checkpoint. It is
-/// the reference example of the trait and runs upstream's checkpoint-conformance suite
-/// (`facade/conformance_run.py rust-custom`).
+/// the reference example of the trait and runs the checkpoint conformance suite.
 #[derive(Default)]
 pub struct ExampleSaver {
     inner: std::sync::Mutex<ExampleInner>,

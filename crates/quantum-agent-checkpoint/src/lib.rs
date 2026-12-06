@@ -1,13 +1,12 @@
-//! QuantumAgent checkpointers, stores and caches (`langgraph-checkpoint`): the saver contract,
-//! the in-memory saver, the long-term store ([`store`]) and the node cache ([`cache`]),
-//! at upstream's import paths (`langgraph.checkpoint.base` is [`base`], and so on). The
+//! Quantum Agent checkpointers, stores and caches: the saver contract,
+//! the in-memory saver, the long-term store ([`store`]) and the node cache ([`cache`]). The
 //! SQLite and Postgres backends are the `quantum-agent-checkpoint-sqlite` and
 //! `quantum-agent-checkpoint-postgres` crates.
 //!
 //! Two faces over one storage:
 //! - the public contract ([`Saver::get_tuple`], [`Saver::put_checkpoint`], [`Saver::list_tuples`],
 //!   [`Saver::put_writes_typed`], delete/copy/prune, delta history): values are serialized
-//!   [`Typed`] bytes and versions/metadata are kept exactly as given, as upstream savers do;
+//!   [`Typed`] bytes and versions/metadata are kept exactly as given;
 //! - the engine's fast path (`put`/`get`/`list`/`latest`/`put_writes`): versions are
 //!   [`Version`]s and values msgpack-encoded JSON.
 //!

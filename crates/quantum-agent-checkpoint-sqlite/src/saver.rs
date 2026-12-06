@@ -1,8 +1,8 @@
-//! `SqliteSaver` port (`langgraph-checkpoint-sqlite` 3.1.3, MIT): the same two tables
+//! `SqliteSaver` uses two compatible tables
 //! (`checkpoints`, `writes`) and row contents. A checkpoint row holds the whole checkpoint,
 //! channel values included, as one msgpack map; metadata is JSON text; a write row holds one
 //! typed value. Typed values are spliced into the checkpoint map as raw msgpack, so a database
-//! written by either side reads on the other.
+//! written by another compatible saver can be read here.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

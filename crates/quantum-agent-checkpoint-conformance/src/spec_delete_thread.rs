@@ -1,4 +1,4 @@
-//! `spec/test_delete_thread.py`: DELETE_THREAD capability tests.
+//! DELETE_THREAD capability tests.
 
 use serde_json::json;
 

@@ -1,0 +1,6 @@
+Quantum Agent CLI
+Copyright (c) 2026 QuantumAgent authors
+
+This Rust CLI follows the command interface of langgraph-cli 0.4.43 from
+https://github.com/langchain-ai/langgraph. LangGraph and langgraph-cli are
+Copyright (c) 2024 LangChain, Inc. and use the MIT License. See LICENSE.

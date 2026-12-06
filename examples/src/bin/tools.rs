@@ -1,5 +1,3 @@
-//! Upstream how-to: the [agent with `ToolNode`](https://docs.langchain.com/oss/python/langgraph/workflows-agents) and
-//! [`Command` inside tools](https://docs.langchain.com/oss/python/langgraph/graph-api-send-command).
 //! `ToolNode` and `tools_condition` in your own graph. One tool reads the graph state through
 //! its runtime, the other updates the state with a `Command`.
 

@@ -1,6 +1,6 @@
 //! `draw_mermaid_png` through Mermaid.INK (network): run with
 //! `LG_MERMAID_INK=1 cargo test --features mermaid-png --test draw_png`; `LG_PNG_OUT=<path>` keeps
-//! the image (compared byte for byte with upstream's in `facade/draw_check.py --png`).
+//! the image for inspection.
 #![cfg(feature = "mermaid-png")]
 
 use quantum_agent::draw::{DrawEdge, DrawGraph, DrawNode, MermaidOpts, MermaidPngOpts, mermaid_ink_url};

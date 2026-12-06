@@ -1,4 +1,4 @@
-//! `test_utils.py`: checkpoint / config / metadata generators and assertion helpers.
+//! Checkpoint, configuration, and metadata generators and assertion helpers.
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};

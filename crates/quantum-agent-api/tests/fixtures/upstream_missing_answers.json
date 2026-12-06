@@ -1,0 +1,397 @@
+{
+ "source": "Captured response shape from the reference production image (langgraph-api 0.18.3) on PostgreSQL",
+ "cases": [
+  {
+   "name": "thread_get",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_patch",
+   "method": "PATCH",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd",
+   "body": "{}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_delete",
+   "method": "DELETE",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_copy",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/copy",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_state",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/state",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_state_at",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/state/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_state_post",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/state",
+   "body": "{\"values\": {}}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_state_checkpoint",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/state/checkpoint",
+   "body": "{\"checkpoint\": {\"checkpoint_id\": \"00000000-0000-4000-8000-00000000abcd\"}}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_history",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/history",
+   "body": "{}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_history_get",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/history",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_runs",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_run_create",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs",
+   "body": "{\"assistant_id\": \"{graph}\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_run_wait",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/wait",
+   "body": "{\"assistant_id\": \"{graph}\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_run_stream",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/stream",
+   "body": "{\"assistant_id\": \"{graph}\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}}",
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "thread_cron_create",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/crons",
+   "body": "{\"assistant_id\": \"{graph}\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}, \"schedule\": \"0 0 1 1 *\"}",
+   "status": 404,
+   "detail": "assistant or thread not found"
+  },
+  {
+   "name": "run_get",
+   "method": "GET",
+   "path": "/threads/{tid}/runs/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "run 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "run_delete",
+   "method": "DELETE",
+   "path": "/threads/{tid}/runs/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "run 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "run_join",
+   "method": "GET",
+   "path": "/threads/{tid}/runs/00000000-0000-4000-8000-00000000abcd/join",
+   "body": null,
+   "status": 404,
+   "detail": "run 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "run_cancel",
+   "method": "POST",
+   "path": "/threads/{tid}/runs/00000000-0000-4000-8000-00000000abcd/cancel",
+   "body": null,
+   "status": 404,
+   "detail": "no matching runs to cancel"
+  },
+  {
+   "name": "run_get missing thread existing run",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/{run_id}",
+   "body": null,
+   "status": 404,
+   "detail": "thread 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "run_delete missing thread",
+   "method": "DELETE",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/00000000-0000-4000-8000-0000000000ef",
+   "body": null,
+   "status": 404,
+   "detail": "run 00000000-0000-4000-8000-0000000000ef not found"
+  },
+  {
+   "name": "run_join missing thread",
+   "method": "GET",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/00000000-0000-4000-8000-0000000000ef/join",
+   "body": null,
+   "status": 404,
+   "detail": "run 00000000-0000-4000-8000-0000000000ef not found"
+  },
+  {
+   "name": "run_cancel missing thread",
+   "method": "POST",
+   "path": "/threads/00000000-0000-4000-8000-00000000abcd/runs/00000000-0000-4000-8000-0000000000ef/cancel",
+   "body": null,
+   "status": 404,
+   "detail": "no matching runs to cancel"
+  },
+  {
+   "name": "assistant_get",
+   "method": "GET",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_patch",
+   "method": "PATCH",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd",
+   "body": "{}",
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_delete",
+   "method": "DELETE",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_graph",
+   "method": "GET",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd/graph",
+   "body": null,
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_schemas",
+   "method": "GET",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd/schemas",
+   "body": null,
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_subgraphs",
+   "method": "GET",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd/subgraphs",
+   "body": null,
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_versions",
+   "method": "POST",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd/versions",
+   "body": "{}",
+   "status": 404,
+   "detail": "Assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "assistant_latest",
+   "method": "POST",
+   "path": "/assistants/00000000-0000-4000-8000-00000000abcd/latest",
+   "body": "{\"version\": 1}",
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd version 1 not found"
+  },
+  {
+   "name": "assistant_latest missing version",
+   "method": "POST",
+   "path": "/assistants/{aid}/latest",
+   "body": "{\"version\": 99}",
+   "status": 404,
+   "detail": "assistant {aid} version 99 not found"
+  },
+  {
+   "name": "run_create missing assistant",
+   "method": "POST",
+   "path": "/threads/{tid}/runs",
+   "body": "{\"assistant_id\": \"00000000-0000-4000-8000-00000000abcd\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}}",
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "runs_stateless missing assistant",
+   "method": "POST",
+   "path": "/runs",
+   "body": "{\"assistant_id\": \"00000000-0000-4000-8000-00000000abcd\", \"input\": {\"messages\": [{\"role\": \"user\", \"content\": \"x [sid=ans-s]\"}]}}",
+   "status": 404,
+   "detail": "assistant 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "cron_get",
+   "method": "GET",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "cron 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "cron_patch",
+   "method": "PATCH",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": "{\"enabled\": true}",
+   "status": 404,
+   "detail": "cron 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "cron_delete",
+   "method": "DELETE",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": null,
+   "status": 404,
+   "detail": "cron 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "cron_patch schedule",
+   "method": "PATCH",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": "{\"schedule\": \"0 0 2 1 *\"}",
+   "status": 404,
+   "detail": "cron '00000000-0000-4000-8000-00000000abcd' not found"
+  },
+  {
+   "name": "cron_patch timezone",
+   "method": "PATCH",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": "{\"timezone\": \"Asia/Seoul\"}",
+   "status": 404,
+   "detail": "cron '00000000-0000-4000-8000-00000000abcd' not found"
+  },
+  {
+   "name": "cron_patch metadata",
+   "method": "PATCH",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": "{\"metadata\": {\"a\": 1}}",
+   "status": 404,
+   "detail": "cron 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "cron_patch end_time",
+   "method": "PATCH",
+   "path": "/runs/crons/00000000-0000-4000-8000-00000000abcd",
+   "body": "{\"end_time\": null}",
+   "status": 404,
+   "detail": "cron 00000000-0000-4000-8000-00000000abcd not found"
+  },
+  {
+   "name": "run_cancel done",
+   "method": "POST",
+   "path": "/threads/{tid}/runs/{run_id}/cancel",
+   "body": null,
+   "status": 404,
+   "detail": "some runs were not found or not cancelable"
+  },
+  {
+   "name": "run_cancel done rollback",
+   "method": "POST",
+   "path": "/threads/{tid}/runs/{run_id}/cancel?action=rollback",
+   "body": null,
+   "status": 404,
+   "detail": "some runs were not found or not cancelable"
+  },
+  {
+   "name": "runs_cancel done",
+   "method": "POST",
+   "path": "/runs/cancel",
+   "body": "{\"thread_id\": \"{tid}\", \"run_ids\": [\"{run_id}\"]}",
+   "status": 404,
+   "detail": "some runs were not found or not cancelable"
+  },
+  {
+   "name": "cron_create missing assistant",
+   "method": "POST",
+   "path": "/runs/crons",
+   "body": "{\"assistant_id\": \"00000000-0000-4000-8000-00000000abcd\", \"schedule\": \"0 0 1 1 *\"}",
+   "status": 404,
+   "detail": "assistant or thread not found"
+  },
+  {
+   "name": "thread_create exists",
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"thread_id\": \"{tid}\"}",
+   "status": 409,
+   "detail": "conflict: thread {tid} already exists"
+  },
+  {
+   "name": "thread_create exists raise",
+   "method": "POST",
+   "path": "/threads",
+   "body": "{\"thread_id\": \"{tid}\", \"if_exists\": \"raise\"}",
+   "status": 409,
+   "detail": "conflict: thread {tid} already exists"
+  },
+  {
+   "name": "assistant_create exists",
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"{graph}\", \"assistant_id\": \"{aid}\"}",
+   "status": 409,
+   "detail": "conflict: assistant {aid} already exists"
+  },
+  {
+   "name": "assistant_create exists raise",
+   "method": "POST",
+   "path": "/assistants",
+   "body": "{\"graph_id\": \"{graph}\", \"assistant_id\": \"{aid}\", \"if_exists\": \"raise\"}",
+   "status": 409,
+   "detail": "conflict: assistant {aid} already exists"
+  }
+ ]
+}

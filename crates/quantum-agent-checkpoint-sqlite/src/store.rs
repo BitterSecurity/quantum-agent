@@ -1,6 +1,6 @@
-//! `SqliteStore` port (`langgraph-checkpoint-sqlite` 3.1.3 `store/sqlite`, MIT): the same tables
+//! `SqliteStore` uses compatible tables
 //! (`store`, `store_vectors`, `store_migrations`, `vector_migrations`) and row contents, so a
-//! database written by either side reads on the other.
+//! database written by another compatible store can be read here.
 //!
 //! Rows as upstream writes them: `prefix` is the dot-joined namespace, `value` the compact JSON
 //! of the item as a BLOB (upstream binds `orjson.dumps(...)` bytes), `created_at`/`updated_at`

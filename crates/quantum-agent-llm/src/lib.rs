@@ -1,5 +1,4 @@
-//! Graph building blocks: chat model clients, messages and tools, and the parts of
-//! `langgraph-prebuilt` 1.1.3 other than the agent, at upstream's import paths:
+//! Graph building blocks: chat model clients, messages, and tools, including
 //! [`ToolNode`] and [`tools_condition`] (`tool_node`), [`ValidationNode`] (`tool_validator`),
 //! human-interrupt types (`interrupt`). Tools with injected state/store/runtime are in [`tool`];
 //! the [`ChatModel`](chat_model::ChatModel) interface (with

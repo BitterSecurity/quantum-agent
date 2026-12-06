@@ -1,5 +1,3 @@
-//! Upstream how-to: the [quickstart agent](https://docs.langchain.com/oss/python/langgraph/quickstart) with
-//! [short-term memory](https://docs.langchain.com/oss/python/langgraph/add-memory) on a thread.
 //! `GenericFakeChatModel` plays the model, so the run is offline and its output is fixed.
 
 use std::sync::Arc;

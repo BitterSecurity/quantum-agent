@@ -1,0 +1,553 @@
+//! Docker: the multi-stage Dockerfile (Rust builder → slim runtime), the staged build context,
+//! Docker Compose files with Postgres, and the docker / docker compose invocations
+//! (upstream `langgraph_cli/docker.py` and the Docker parts of `config.py`).
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
+
+use crate::project::{self, Project, SERVER_BIN};
+
+pub const DEFAULT_POSTGRES_URI: &str = "postgres://postgres:postgres@quantum-agent-postgres:5432/postgres?sslmode=disable";
+pub const POSTGRES_IMAGE: &str = "pgvector/pgvector:pg16";
+/// Port the server listens on inside the container.
+pub const CONTAINER_PORT: u16 = 8000;
+
+/// Docker / Compose versions (upstream `DockerCapabilities`).
+#[derive(Clone, Debug)]
+pub struct Capabilities {
+    pub compose: Vec<String>,
+    /// Docker ≥ 25 understands `healthcheck.start_interval`.
+    pub healthcheck_start_interval: bool,
+}
+
+fn parse_version(s: &str) -> (u32, u32, u32) {
+    let s = s.trim().trim_start_matches('v');
+    let core = s.split(['-', '+']).next().unwrap_or("");
+    let mut it = core.split('.').map(|p| p.parse().unwrap_or(0));
+    (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
+}
+
+/// `docker info` → versions and how to call compose (plugin or standalone).
+pub fn check_capabilities() -> Result<Capabilities> {
+    let out = Command::new("docker").args(["info", "-f", "{{json .}}"]).output().map_err(|_| anyhow::anyhow!("Docker not installed"))?;
+    if !out.status.success() {
+        bail!("Docker not installed or not running");
+    }
+    let info: Value = serde_json::from_slice(&out.stdout).context("Docker not installed or not running")?;
+    let server = info["ServerVersion"].as_str().unwrap_or("");
+    if server.is_empty() {
+        bail!("Docker not running");
+    }
+    let plugin = info["ClientInfo"]["Plugins"].as_array().and_then(|ps| ps.iter().find(|p| p["Name"] == "compose")).is_some();
+    let compose = if plugin {
+        vec!["docker".to_string(), "compose".to_string()]
+    } else if Command::new("docker-compose").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        vec!["docker-compose".to_string()]
+    } else {
+        bail!("Docker Compose not installed");
+    };
+    Ok(Capabilities { compose, healthcheck_start_interval: parse_version(server) >= (25, 0, 0) })
+}
+
+/// Options shaping the image.
+#[derive(Clone, Debug, Default)]
+pub struct ImageOpts {
+    /// Runtime-stage base image (overrides `base_image` of the config).
+    pub base_image: Option<String>,
+    /// `build --install-command`: run in the builder stage, in the project directory, before the
+    /// server is compiled (system packages, toolchains, fetching dependencies).
+    pub install_command: Option<String>,
+    /// `build --build-command`: run after the install command, before `cargo build` (code
+    /// generation, assets).
+    pub build_command: Option<String>,
+}
+
+/// `has_disallowed_build_command_content` (upstream `config.py`): no quotes, backticks,
+/// backslashes, control characters, pipes, `;`, `$`, redirections or a lone `&` (`&&` is fine).
+pub fn has_disallowed_build_command_content(cmd: &str) -> bool {
+    if cmd.chars().any(|c| matches!(c, '"' | '`' | '\\' | '\n' | '\r' | '\0' | '\t' | '|' | ';' | '$' | '>' | '<')) {
+        return true;
+    }
+    // a run of `&` whose length is not even (`&`, `&&&`): background execution
+    cmd.split(|c| c != '&').any(|run| run.len() % 2 == 1)
+}
+
+/// `--install-command` / `--build-command` in the builder stage, run in the project directory
+/// (mirrored at its own path in the staged context).
+fn project_steps(p: &Project, opts: &ImageOpts) -> String {
+    let cmds: Vec<&String> = [&opts.install_command, &opts.build_command].into_iter().flatten().collect();
+    if cmds.is_empty() {
+        return String::new();
+    }
+    let mut s = format!("WORKDIR {}\n", p.config_dir.display());
+    for c in cmds {
+        s.push_str(&format!("RUN {c}\n"));
+    }
+    s
+}
+
+const GIT_FETCH: &str = "RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \\\n    \
+    && git config --system credential.helper store\n\
+    ENV CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_TERMINAL_PROMPT=0\n";
+
+fn single_quoted_json(v: &Value) -> String {
+    // Dockerfile ENV value in single quotes (upstream `ENV LANGSERVE_GRAPHS='...'`)
+    format!("'{}'", v.to_string().replace('\'', "'\"'\"'"))
+}
+
+/// The Dockerfile for a context staged by [`stage_context`].
+pub fn dockerfile(p: &Project, opts: &ImageOpts) -> String {
+    let c = &p.config;
+    let server_dir = p.server_dir();
+    let runtime = opts.base_image.clone().or_else(|| c.base_image.clone()).unwrap_or_else(|| "debian:bookworm-slim".to_string());
+    let mut s = format!(
+        "# syntax=docker/dockerfile:1\n\
+         # Generated by the quantum-agent CLI (Rust) from {config}.\n\
+         # Build context: the staged directory written next to this file's project ({work}/docker-context).\n\
+         FROM rust:{rust}-slim-bookworm AS builder\n\
+         {git}\
+         ENV LIBSQLITE3_FLAGS=-DHAVE_FDATASYNC=1\n\
+         COPY root/ /\n\
+         {project_steps}WORKDIR {server}\n\
+         RUN --mount=type=secret,id=git-credentials,target=/root/.git-credentials \\\n    \
+         --mount=type=secret,id=gitconfig,target=/root/.gitconfig \\\n    \
+         --mount=type=cache,id=quantum-agent-cargo-registry,target=/usr/local/cargo/registry \\\n    \
+         --mount=type=cache,id=quantum-agent-cargo-git,target=/usr/local/cargo/git \\\n    \
+         --mount=type=cache,id=quantum-agent-target,target=/quantum-agent-target,sharing=locked \\\n    \
+         CARGO_TARGET_DIR=/quantum-agent-target cargo build --release --bin {bin} \\\n    \
+         && cp /quantum-agent-target/release/{bin} /usr/local/bin/{bin}\n\n\
+         FROM {runtime}\n\
+         RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \\\n    \
+         && (id -u quantum-agent >/dev/null 2>&1 || useradd --system --uid 10001 --home-dir /app --create-home quantum-agent)\n",
+        config = p.config_path.display(),
+        work = project::WORK_DIR,
+        rust = c.rust_version,
+        server = server_dir.display(),
+        bin = SERVER_BIN,
+        project_steps = project_steps(p, opts),
+        git = GIT_FETCH,
+    );
+    // `ui`: the components bundled by upstream's bundler in a Node stage (upstream runs its
+    // `build.mts` in the image), copied into the runtime image
+    if let Some(ui) = &c.ui {
+        let src = project::mirrored(Path::new("root"), &p.config_dir);
+        s = s.replacen(
+            "FROM rust:",
+            &format!(
+                "FROM node:20-bookworm-slim AS ui\nCOPY {src} /src\nWORKDIR /src\n\
+                 RUN if [ -f package-lock.json ]; then npm ci; elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile; \\\n    \
+                 elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile; elif [ -f package.json ]; then npm install; fi \\\n    \
+                 && LANGGRAPH_UI={ui} npx -y @langchain/langgraph-ui@latest build -o /ui\n\n\
+                 FROM rust:",
+                src = src.display(),
+                ui = single_quoted_json(ui),
+            ),
+            1,
+        );
+    }
+    for line in &c.dockerfile_lines {
+        s.push_str(line);
+        s.push('\n');
+    }
+    s.push_str(&format!("COPY --from=builder /usr/local/bin/{SERVER_BIN} /usr/local/bin/{SERVER_BIN}\n"));
+    s.push_str(&format!("ENV QUANTUM_AGENT_HOST=0.0.0.0 PORT={CONTAINER_PORT}\n"));
+    // quantum-agent.json settings for the server (upstream `_build_runtime_env_vars`)
+    for (k, v) in &c.server_json {
+        s.push_str(&format!("ENV {k}={}\n", single_quoted_json(v)));
+    }
+    if c.ui.is_some() {
+        s.push_str("COPY --from=ui /ui /app/ui\nENV QUANTUM_AGENT_UI_ROOT_DIR=/app/ui\n");
+    }
+    s.push_str(&format!("ENV LANGSERVE_GRAPHS={}\n", single_quoted_json(&c.graphs_json())));
+    s.push_str(&format!("WORKDIR /app\nUSER quantum-agent\nEXPOSE {CONTAINER_PORT}\nENTRYPOINT [\"/usr/local/bin/{SERVER_BIN}\"]\n"));
+    s
+}
+
+/// Stage the Docker build context at `<config dir>/.quantum-agent/docker-context`: every crate
+/// directory the build needs (without `target/`, `.git`, `.env` files) under `root/`, mirroring
+/// absolute paths, the generated server crate, and the Dockerfile. Returns the context dir.
+pub fn stage_context(p: &Project, opts: &ImageOpts) -> Result<PathBuf> {
+    let ctx = p.work_dir().join("docker-context");
+    if ctx.exists() {
+        std::fs::remove_dir_all(&ctx).with_context(|| format!("cannot clear {}", ctx.display()))?;
+    }
+    let root = ctx.join("root");
+    for dir in p.build_context_dirs()? {
+        project::copy_tree(&dir, &project::mirrored(&root, &dir))?;
+    }
+    // the server crate at the same absolute path as for `dev` (its lock file is reused)
+    let dev_lock = p.server_dir().join("Cargo.lock");
+    let staged_server = project::mirrored(&root, &p.server_dir());
+    p.write_server_crate(&staged_server, dev_lock.is_file().then_some(dev_lock.as_path()), true)?;
+    std::fs::write(ctx.join("Dockerfile"), dockerfile(p, opts))?;
+    std::fs::write(ctx.join(".dockerignore"), "Dockerfile\n.dockerignore\n")?;
+    Ok(ctx)
+}
+
+/// Upstream's `.dockerignore` content for `dockerfile --add-docker-compose`.
+pub const DOCKER_IGNORE: &str = "\
+# Ignore node_modules and other dependency directories
+node_modules
+bower_components
+vendor
+
+# Ignore logs and temporary files
+*.log
+*.tmp
+*.swp
+
+# Ignore .env files and other environment files
+.env
+.env.*
+*.local
+
+# Ignore git-related files
+.git
+.gitignore
+
+# Ignore Docker-related files and configs
+.dockerignore
+docker-compose.yml
+
+# Ignore build and cache directories
+dist
+build
+target
+.cache
+__pycache__
+
+# Ignore IDE and editor configurations
+.vscode
+.idea
+*.sublime-project
+*.sublime-workspace
+.DS_Store  # macOS-specific
+
+# Ignore test and coverage files
+coverage
+*.coverage
+tests
+";
+
+/// How the `quantum-agent-api` service gets its image.
+pub enum ApiImage {
+    /// An existing image (`--image`).
+    Image(String),
+    /// Build: context dir and Dockerfile path relative to it (or absolute), `build.pull`,
+    /// target platform(s) (`--platform`).
+    Build { context: String, dockerfile: String, pull: bool, platform: Option<String> },
+}
+
+/// Compose service settings.
+pub struct ComposeOpts {
+    pub port: u16,
+    /// Interface the API port is published on.
+    pub host: String,
+    pub postgres_uri: Option<String>,
+    pub image: ApiImage,
+    pub env_vars: Vec<(String, String)>,
+    pub env_file: Option<String>,
+    /// `up --watch`: compose `develop.watch` rebuilds the API when this file changes (the CLI
+    /// rewrites it after re-staging the build context from the changed sources).
+    pub watch_trigger: Option<String>,
+}
+
+fn yaml_str(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_default()
+}
+
+/// The compose file: Postgres (unless `postgres_uri` is given) and the API service with a
+/// health check through the server binary (upstream `compose_as_dict` + `config_to_compose`,
+/// without Redis, which the Rust server does not use).
+pub fn compose_yaml(cap: &Capabilities, o: &ComposeOpts) -> String {
+    let include_db = o.postgres_uri.is_none();
+    let uri = o.postgres_uri.clone().unwrap_or_else(|| DEFAULT_POSTGRES_URI.to_string());
+    let mut y = String::new();
+    if include_db {
+        y.push_str("volumes:\n    quantum-agent-data:\n        driver: local\n\n");
+    }
+    y.push_str("services:\n");
+    // upstream's production stack: Redis (first, as upstream orders it) and Postgres
+    y.push_str("    quantum-agent-redis:\n        image: redis:6\n        healthcheck:\n            test: redis-cli ping\n            interval: 5s\n            timeout: 1s\n            retries: 5\n");
+    if include_db {
+        y.push_str(&format!(
+            "    quantum-agent-postgres:\n        image: {POSTGRES_IMAGE}\n        environment:\n            POSTGRES_DB: postgres\n            POSTGRES_USER: postgres\n            POSTGRES_PASSWORD: postgres\n        command:\n            - postgres\n            - -c\n            - shared_preload_libraries=vector\n        volumes:\n            - quantum-agent-data:/var/lib/postgresql/data\n        healthcheck:\n            test: pg_isready -U postgres\n            start_period: 10s\n            timeout: 1s\n            retries: 5\n{}\n",
+            if cap.healthcheck_start_interval { "            interval: 60s\n            start_interval: 1s" } else { "            interval: 5s" }
+        ));
+    }
+    y.push_str(&format!("    quantum-agent-api:\n        ports:\n            - {}\n", yaml_str(&format!("{}:{}:{CONTAINER_PORT}", o.host, o.port))));
+    y.push_str("        depends_on:\n            quantum-agent-redis:\n                condition: service_healthy\n");
+    if include_db {
+        y.push_str("            quantum-agent-postgres:\n                condition: service_healthy\n");
+    }
+    // a `REDIS_URI` of the config's `env` points the API at another Redis
+    let redis_uri = o.env_vars.iter().find(|(k, _)| k == "REDIS_URI").map(|(_, v)| v.clone()).unwrap_or_else(|| "redis://quantum-agent-redis:6379".into());
+    y.push_str(&format!("        environment:\n            REDIS_URI: {}\n            DATABASE_URI: {}\n", yaml_str(&redis_uri), yaml_str(&uri)));
+    for (k, v) in &o.env_vars {
+        if k != "DATABASE_URI" && k != "REDIS_URI" {
+            y.push_str(&format!("            {k}: {}\n", yaml_str(v)));
+        }
+    }
+    if let Some(f) = &o.env_file {
+        y.push_str(&format!("        env_file:\n            - {}\n", yaml_str(f)));
+    }
+    y.push_str(&format!("        healthcheck:\n            test: [\"CMD\", \"/usr/local/bin/{SERVER_BIN}\", \"healthcheck\"]\n"));
+    if cap.healthcheck_start_interval {
+        y.push_str("            interval: 60s\n            start_interval: 1s\n            start_period: 60s\n");
+    } else {
+        y.push_str("            interval: 5s\n            start_period: 60s\n");
+    }
+    match &o.image {
+        ApiImage::Image(i) => y.push_str(&format!("        image: {}\n", yaml_str(i))),
+        ApiImage::Build { context, dockerfile, pull, platform } => {
+            y.push_str(&format!("        pull_policy: build\n        build:\n            context: {}\n            dockerfile: {}\n", yaml_str(context), yaml_str(dockerfile)));
+            if let Some(pl) = platform {
+                y.push_str(&format!("            platform: {}\n", yaml_str(pl)));
+            }
+            if *pull {
+                y.push_str("            pull: true\n");
+            }
+        }
+    }
+    if let Some(t) = &o.watch_trigger {
+        y.push_str(&format!("        develop:\n            watch:\n                - path: {}\n                  action: rebuild\n", yaml_str(t)));
+    }
+    y
+}
+
+/// Compose project name for a config directory (`docker compose` derives it from the
+/// directory name; set explicitly so `down` finds it).
+pub fn compose_project(config_dir: &Path) -> String {
+    let base = config_dir.file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let mut s: String = base.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+    s = s.trim_matches(|c| c == '-' || c == '_').to_string();
+    if s.is_empty() || !s.starts_with(|c: char| c.is_ascii_alphanumeric()) { format!("quantum-agent-{s}") } else { s }
+}
+
+/// Run a command with inherited output; fail on a non-zero exit.
+pub fn run(cmd: &mut Command, what: &str) -> Result<()> {
+    let st = cmd.status().with_context(|| format!("cannot run {what}"))?;
+    if !st.success() {
+        bail!("{what} failed ({st})");
+    }
+    Ok(())
+}
+
+/// Run a command with `input` on stdin; `on_line` sees each stdout line (and may print it).
+pub fn run_with_stdin(cmd: &mut Command, input: &str, what: &str, mut on_line: impl FnMut(&str)) -> Result<()> {
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().with_context(|| format!("cannot run {what}"))?;
+    {
+        let mut stdin = child.stdin.take().context("stdin")?;
+        stdin.write_all(input.as_bytes())?;
+    }
+    if let Some(out) = child.stdout.take() {
+        for line in BufReader::new(out).lines() {
+            on_line(&line?);
+        }
+    }
+    let st = child.wait()?;
+    if !st.success() {
+        bail!("{what} failed ({st})");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_command_content() {
+        for ok in ["npm ci", "apt-get update && apt-get install -y protobuf-compiler", "make gen"] {
+            assert!(!has_disallowed_build_command_content(ok), "{ok}");
+        }
+        for bad in ["a; b", "a | b", "a & b", "a &&& b", "echo $HOME", "a > f", "a\nb", "`x`", "\"x\""] {
+            assert!(has_disallowed_build_command_content(bad), "{bad}");
+        }
+    }
+    use crate::config;
+    use crate::source::Source;
+    use serde_json::json;
+
+    #[test]
+    fn versions() {
+        assert_eq!(parse_version("29.1.3"), (29, 1, 3));
+        assert_eq!(parse_version("v2.40.3+ds1-0ubuntu1"), (2, 40, 3));
+        assert_eq!(parse_version("24.0"), (24, 0, 0));
+    }
+
+    #[test]
+    fn project_names() {
+        assert_eq!(compose_project(Path::new("/x/My Agent")), "my-agent");
+        assert_eq!(compose_project(Path::new("/x/agent_1")), "agent_1");
+        assert_eq!(compose_project(Path::new("/x/__")), "quantum-agent-");
+    }
+
+    fn cap(new: bool) -> Capabilities {
+        Capabilities { compose: vec!["docker".into(), "compose".into()], healthcheck_start_interval: new }
+    }
+
+    #[test]
+    fn compose_with_postgres_and_build() {
+        let y = compose_yaml(
+            &cap(true),
+            &ComposeOpts {
+                port: 8123,
+                host: "127.0.0.1".into(),
+                postgres_uri: None,
+                image: ApiImage::Build { context: ".quantum-agent/docker-context".into(), dockerfile: "Dockerfile".into(), pull: true, platform: None },
+                env_vars: vec![("A".into(), "x \"y\"".into())],
+                watch_trigger: None,
+                env_file: Some(".env".into()),
+            },
+        );
+        assert!(y.starts_with("volumes:\n    quantum-agent-data:\n        driver: local\n\nservices:\n    quantum-agent-redis:\n        image: redis:6\n        healthcheck:\n            test: redis-cli ping\n"), "{y}");
+        assert!(y.contains("    quantum-agent-postgres:\n        image: pgvector/pgvector:pg16\n"), "{y}");
+        assert!(y.contains("            REDIS_URI: \"redis://quantum-agent-redis:6379\"\n"), "{y}");
+        assert!(y.contains("        depends_on:\n            quantum-agent-redis:\n                condition: service_healthy\n            quantum-agent-postgres:\n"), "{y}");
+        assert!(y.contains("            - \"127.0.0.1:8123:8000\"\n"));
+        assert!(y.contains("            DATABASE_URI: \"postgres://postgres:postgres@quantum-agent-postgres:5432/postgres?sslmode=disable\"\n"));
+        assert!(y.contains("            A: \"x \\\"y\\\"\"\n"));
+        assert!(y.contains("        env_file:\n            - \".env\"\n"));
+        assert!(y.contains("start_interval: 1s"));
+        assert!(y.contains("        pull_policy: build\n        build:\n            context: \".quantum-agent/docker-context\"\n            dockerfile: \"Dockerfile\"\n            pull: true\n"));
+        assert!(y.contains("condition: service_healthy"));
+    }
+
+    #[test]
+    fn compose_with_external_postgres_and_image() {
+        let y = compose_yaml(
+            &cap(false),
+            &ComposeOpts { port: 9000, host: "127.0.0.1".into(), postgres_uri: Some("postgres://u:p@db:5432/x".into()), image: ApiImage::Image("my-img".into()), env_vars: vec![], env_file: None, watch_trigger: None },
+        );
+        assert!(!y.contains("quantum-agent-postgres"));
+        assert!(!y.contains("volumes:"));
+        assert!(y.contains("DATABASE_URI: \"postgres://u:p@db:5432/x\""));
+        assert!(y.contains("        image: \"my-img\"\n"));
+        assert!(y.contains("interval: 5s"));
+        assert!(!y.contains("start_interval"));
+    }
+
+    #[test]
+    fn dockerfile_shape() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let w = |p: &str, s: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, s).unwrap();
+        };
+        w("lg/quantum-agent-api/Cargo.toml", "[package]\nname = \"quantum-agent-api\"\nversion = \"0.1.0\"\n");
+        w("p/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\n");
+        w("p/src/lib.rs", "");
+        w("p/.env", "K=secret\n");
+        let cfg = config::validate(&json!({"graphs": {"agent": ".:build_graph"}, "dockerfile_lines": ["RUN echo extra"], "rust_version": "1.90",
+                                           "webhooks": {"url": {"disable_loopback": false}}})).unwrap();
+        let p = Project::resolve(
+            &root.join("p/quantum-agent.json"),
+            cfg,
+            Some(&Source::CratesDir(root.join("lg"))),
+        )
+        .unwrap();
+        let df = dockerfile(&p, &ImageOpts::default());
+        assert!(
+            df.contains("FROM rust:1.90-slim-bookworm AS builder\n"),
+            "{df}"
+        );
+        assert!(
+            df.contains("\nENV LIBSQLITE3_FLAGS=-DHAVE_FDATASYNC=1\nCOPY root/ /\n"),
+            "{df}"
+        );
+        assert!(df.contains(&format!(
+            "WORKDIR {}/p/.quantum-agent/server\n",
+            root.display()
+        )));
+        assert!(df.contains("cargo build --release --bin quantum-agent-server"));
+        assert!(df.contains("FROM debian:bookworm-slim\n"));
+        assert!(df.contains("RUN echo extra\nCOPY --from=builder"));
+        assert!(df.contains("ENV QUANTUM_AGENT_WEBHOOKS='{\"url\":{\"disable_loopback\":false}}'\n"));
+        assert!(df.contains("ENV LANGSERVE_GRAPHS='{\"agent\":\".:build_graph\"}'\n"));
+        assert!(df.contains("USER quantum-agent\n"));
+        assert!(dockerfile(&p, &ImageOpts { base_image: Some("debian:bookworm".into()), ..Default::default() }).contains("FROM debian:bookworm\n"));
+        let ctx = stage_context(&p, &ImageOpts::default()).unwrap();
+        let staged = project::mirrored(&ctx.join("root"), &root.join("p"));
+        assert!(staged.join("src/lib.rs").is_file());
+        assert!(!staged.join(".env").exists());
+        assert!(project::mirrored(&ctx.join("root"), &root.join("lg/quantum-agent-api/Cargo.toml")).is_file());
+        assert!(staged.join(".quantum-agent/server/main.rs").is_file());
+        let staged_cargo = std::fs::read_to_string(staged.join(".quantum-agent/server/Cargo.toml")).unwrap();
+        assert!(staged_cargo.contains("path = \"../../../lg/quantum-agent-api\""), "{staged_cargo}");
+        assert!(staged_cargo.contains("path = \"../..\""), "{staged_cargo}");
+        assert!(ctx.join("Dockerfile").is_file());
+    }
+
+    #[test]
+    fn dockerfile_ui_stage() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        std::fs::create_dir_all(root.join("p/src")).unwrap();
+        std::fs::write(root.join("p/Cargo.toml"), "[package]\nname = \"a\"\nversion = \"0.1.0\"\n").unwrap();
+        std::fs::write(root.join("p/src/lib.rs"), "").unwrap();
+        std::fs::create_dir_all(root.join("lg/quantum-agent-api")).unwrap();
+        std::fs::write(root.join("lg/quantum-agent-api/Cargo.toml"), "[package]\nname = \"quantum-agent-api\"\nversion = \"0.1.0\"\n").unwrap();
+        let cfg = config::validate(&json!({"graphs": {"agent": ".:build_graph"}, "ui": {"agent": "./ui.tsx"}})).unwrap();
+        let p = Project::resolve(&root.join("p/quantum-agent.json"), cfg, Some(&Source::CratesDir(root.join("lg")))).unwrap();
+        let df = dockerfile(&p, &ImageOpts::default());
+        // the bundler is upstream's npm package, which reads LANGGRAPH_UI; the server reads QUANTUM_AGENT_UI
+        assert!(df.contains("&& LANGGRAPH_UI='{\"agent\":\"./ui.tsx\"}' npx -y @langchain/langgraph-ui@latest build -o /ui\n"), "{df}");
+        assert!(df.contains("ENV QUANTUM_AGENT_UI='{\"agent\":\"./ui.tsx\"}'\n"), "{df}");
+        assert!(df.contains("ENV QUANTUM_AGENT_UI_ROOT_DIR=/app/ui\n"), "{df}");
+    }
+
+    #[test]
+    fn git_source_context() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let w = |p: &str, s: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, s).unwrap();
+        };
+        let dep = "quantum-agent = { git = \"https://example.com/qa\", rev = \"abc\" }";
+        w(
+            "p/Cargo.toml",
+            &format!("[package]\nname = \"a\"\nversion = \"0.1.0\"\n[dependencies]\n{dep}\n"),
+        );
+        w("p/src/lib.rs", "");
+        let cfg = config::validate(&json!({"graphs": {"agent": ".:build_graph"}})).unwrap();
+        let p = Project::resolve(&root.join("p/quantum-agent.json"), cfg, None).unwrap();
+        let ctx = stage_context(&p, &ImageOpts::default()).unwrap();
+        let staged: Vec<PathBuf> =
+            std::fs::read_dir(ctx.join("root").join(root.strip_prefix("/").unwrap()))
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect();
+        assert_eq!(
+            staged,
+            vec![project::mirrored(&ctx.join("root"), &root.join("p"))]
+        );
+        let server = project::mirrored(&ctx.join("root"), &p.server_dir());
+        let cargo = std::fs::read_to_string(server.join("Cargo.toml")).unwrap();
+        assert!(cargo.contains("quantum-agent-api = { git = \"https://example.com/qa\", rev = \"abc\", default-features"), "{cargo}");
+        let df = std::fs::read_to_string(ctx.join("Dockerfile")).unwrap();
+        assert!(
+            df.contains("apt-get install -y --no-install-recommends git "),
+            "{df}"
+        );
+        assert!(
+            df.contains("ENV CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_TERMINAL_PROMPT=0\n"),
+            "{df}"
+        );
+        for mount in [
+            "--mount=type=secret,id=git-credentials,target=/root/.git-credentials ",
+            "--mount=type=secret,id=gitconfig,target=/root/.gitconfig ",
+            "--mount=type=cache,id=quantum-agent-cargo-git,target=/usr/local/cargo/git ",
+        ] {
+            assert!(df.contains(mount), "{df}");
+        }
+    }
+}

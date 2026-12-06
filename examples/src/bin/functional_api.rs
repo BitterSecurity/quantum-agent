@@ -1,4 +1,3 @@
-//! Upstream how-to: [Functional API](https://docs.langchain.com/oss/python/langgraph/functional-api).
 //! Tasks run in parallel inside an entrypoint, the entrypoint pauses for review with
 //! `interrupt`, and a later run on the same thread reads the last result as `previous`.
 

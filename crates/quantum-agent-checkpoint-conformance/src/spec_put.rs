@@ -1,4 +1,4 @@
-//! `spec/test_put.py`: PUT capability tests (`put` + `get_tuple` round-trip).
+//! PUT capability tests (`put` + `get_tuple` round-trip).
 
 use serde_json::{Value, json};
 

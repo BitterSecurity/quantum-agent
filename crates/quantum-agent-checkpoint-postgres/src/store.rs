@@ -1,15 +1,12 @@
-//! `PostgresStore` port (`langgraph-checkpoint-postgres` 3.2.1 `store/postgres`, MIT): the same
-//! tables (`store`, `store_vectors`, `store_migrations`, `vector_migrations`), row contents and
-//! SQL, so a database written by either side reads and searches identically on the other.
+//! `PostgresStore` reads and writes the `store`, `store_vectors`, `store_migrations`,
+//! and `vector_migrations` tables using compatible row contents and SQL.
 //!
-//! The SQL is upstream's, with `%s` numbered as `$n` and explicit parameter types where psycopg
-//! sends typed values and tokio-postgres would otherwise infer an unsupported type:
-//! - query/stored vectors bind as `real[]` (`%s::real[]::vector`), the array → pgvector cast
-//!   upstream gets from psycopg's `float8[]` (pgvector rounds both to f32 the same way);
-//! - TTL intervals bind as text (`%s::text::interval`), `ttl_minutes` as `float8` (psycopg
-//!   binds a Python float as float8; an `INT` column takes it through the assignment cast).
+//! SQL parameters use `$n` and explicit types where tokio-postgres would otherwise infer
+//! an unsupported type:
+//! - query and stored vectors bind as `real[]`, then cast to pgvector;
+//! - TTL intervals bind as text, and `ttl_minutes` binds as `float8`.
 //!
-//! Scoring, ordering and pagination run in SQL (pgvector), as upstream.
+//! Scoring, ordering and pagination run in SQL (pgvector).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, mpsc};
