@@ -32,7 +32,11 @@ export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-$(sed -n 's/^channel = "\(.*\)"/\1/p
 cmd=$1
 shift
 cd "$work/$dir"
-case "$dir" in templates/*) target=$root/target/templates ;; *) target=$root/target/$(basename "$dir") ;; esac
+if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+  target=$CARGO_TARGET_DIR
+else
+  case "$dir" in templates/*) target=$root/target/templates ;; *) target=$root/target/$(basename "$dir") ;; esac
+fi
 if [ -n "$url" ] && [ -f Cargo.lock ]; then
   echo "-- $dir on the pinned harness revision, committed Cargo.lock"
   CARGO_TARGET_DIR=$target cargo "$cmd" --locked "$@"

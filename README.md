@@ -89,5 +89,7 @@ The template manifests resolve the public repository's current `main` branch. Fo
 - [`docs/NAMING.md`](docs/NAMING.md) explains public names and retained wire keys.
 - [`PROVENANCE.md`](PROVENANCE.md) records upstream sources and attribution.
 - [`tools/check.sh`](tools/check.sh) runs formatting, build, tests, Clippy, documentation, boundary, naming, example, and template checks.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) explains pull requests and local verification.
+- [`docs/RELEASING.md`](docs/RELEASING.md) records the crates.io and GitHub release sequence.
 
 See [Quantum Agent](https://github.com/BitterSecurity/quantum-agent) for state graphs, checkpointing, and chat models.
