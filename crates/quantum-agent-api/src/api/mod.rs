@@ -340,6 +340,9 @@ fn protected_routes(app: App) -> Router {
     if !o.disable_runs && !o.disable_event_streaming {
         r = r.merge(crate::event_streaming::routes());
     }
+    if !o.disable_runs {
+        r = r.merge(crate::agui::routes());
+    }
     if !o.disable_a2a {
         r = r.merge(crate::a2a::routes());
     }

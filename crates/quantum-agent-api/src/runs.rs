@@ -518,6 +518,8 @@ impl RunHandle {
 pub struct RunManager {
     handles: Mutex<HashMap<String, Arc<RunHandle>>>,
     thread_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Separate from execution locks: AG-UI admission waits for the prior thread state.
+    agui_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     pub hubs: Arc<ThreadHubs>,
     pub ids: Arc<EventIds>,
     /// Shared log and notifications across instances (Postgres).
@@ -631,6 +633,17 @@ impl RunManager {
 
     fn thread_lock(&self, thread_id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.thread_locks.lock().unwrap().entry(thread_id.into()).or_default().clone()
+    }
+
+    pub(crate) fn agui_lock(&self, thread_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.agui_locks.lock().unwrap().entry(thread_id.into()).or_default().clone()
+    }
+
+    pub(crate) fn prune_agui_lock(&self, thread_id: &str) {
+        let mut locks = self.agui_locks.lock().unwrap();
+        if locks.get(thread_id).is_some_and(|lock| Arc::strong_count(lock) == 1) {
+            locks.remove(thread_id);
+        }
     }
 
     /// Drop a thread's lock once no run holds or waits for it (they would otherwise pile up,
