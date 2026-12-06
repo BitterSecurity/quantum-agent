@@ -1,9 +1,20 @@
 """Check that a pull request changes the crate version only for a chosen release."""
 
 import argparse
+import re
 import subprocess
 import tomllib
 from pathlib import Path
+
+
+VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+
+def version_parts(value: str) -> tuple[int, int, int]:
+    match = VERSION.fullmatch(value)
+    if match is None:
+        raise ValueError(f"expected a stable X.Y.Z version, got {value!r}")
+    return tuple(map(int, match.groups()))
 
 
 def check(base_version: str, current_version: str, branch: str) -> None:
@@ -11,8 +22,8 @@ def check(base_version: str, current_version: str, branch: str) -> None:
         expected = f"release/v{current_version}"
         if branch != expected:
             raise ValueError(f"release branch must be named {expected}")
-        if current_version == base_version:
-            raise ValueError("release branch must change the workspace version")
+        if version_parts(current_version) <= version_parts(base_version):
+            raise ValueError("release branch must increase the workspace version")
     elif current_version != base_version:
         raise ValueError("workspace version changes require a release/v<version> branch")
 

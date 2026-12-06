@@ -17,8 +17,16 @@ class ReleasePolicyTests(unittest.TestCase):
             check("0.0.1", "0.0.2", "release/v0.0.3")
 
     def test_release_branch_must_change_version(self):
-        with self.assertRaisesRegex(ValueError, "must change"):
+        with self.assertRaisesRegex(ValueError, "must increase"):
             check("0.0.1", "0.0.1", "release/v0.0.1")
+
+    def test_release_branch_cannot_downgrade(self):
+        with self.assertRaisesRegex(ValueError, "must increase"):
+            check("0.0.1", "0.0.0", "release/v0.0.0")
+
+    def test_release_branch_requires_stable_version(self):
+        with self.assertRaisesRegex(ValueError, "stable X.Y.Z"):
+            check("0.0.1", "0.0.2-rc.1", "release/v0.0.2-rc.1")
 
 
 if __name__ == "__main__":
