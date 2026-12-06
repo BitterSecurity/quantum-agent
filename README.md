@@ -8,20 +8,18 @@ You can also build a graph directly and use Harness tools in its nodes. The [Qua
 
 Its agent design was inspired by [Deep Agents](https://github.com/langchain-ai/deepagents). [PROVENANCE.md](PROVENANCE.md) records the code origins and attribution.
 
-Use Rust 1.100 or later. The API below is available from this repository. The
-published crates.io `0.0.1` still has the previous constructor names. A new
-crate version will be chosen and published in a separate release.
+Use Rust 1.100 or later. When upgrading from `0.0.1`, rename calls that use
+`QuantumAgentOpts` to `create_quantum_agent_preset`.
 
 ## Install
 
-Add the Git source to your `Cargo.toml` until the next release. Pin a commit
-with `rev` for production use. The crate re-exports its Quantum Agent
+Add the crate to your `Cargo.toml`. The crate re-exports its Quantum Agent
 dependencies as `quantum_agent_harness::quantum_agent` and
 `quantum_agent_harness::quantum_agent_llm`.
 
 ```toml
 [dependencies]
-quantum-agent-harness = { git = "https://github.com/BitterSecurity/quantum-agent-harness", branch = "main" }
+quantum-agent-harness = "0.0.2"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
