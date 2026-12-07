@@ -2,12 +2,18 @@
 
 ## Unreleased
 
-Proposed for `0.0.3` in [PR #11](https://github.com/BitterSecurity/quantum-agent-harness/pull/11). Publication has not occurred.
+- Record the verified 0.0.3 publication and registry consumer in [PR #12](https://github.com/BitterSecurity/quantum-agent-harness/pull/12).
+
+## 0.0.3 (2026-12-08)
+
+Published from [PR #11](https://github.com/BitterSecurity/quantum-agent-harness/pull/11) as [v0.0.3](https://github.com/BitterSecurity/quantum-agent-harness/releases/tag/v0.0.3). A separate Cargo consumer compiled against the registry checksum `431d7bd3143be983d9b5fb263a77f275ceb62994a9826c5e72de44081c5fc116`.
 
 - Add a request-scoped summarization observer so hosts can report compaction progress and distinguish a summarizer failure from a main-model failure. See [PR #10](https://github.com/BitterSecurity/quantum-agent-harness/pull/10) and [Decepticon #1303](https://github.com/BitterSecurity/Decepticon/issues/1303).
 - Consolidate release history into the repository-root `CHAGELOG.md` and update the release procedure to use it in [PR #10](https://github.com/BitterSecurity/quantum-agent-harness/pull/10).
 - Include graph configuration in all three Harness templates so projects scaffolded by `quantum-agent new` can run with `quantum-agent dev`.
 - Upgrade note: `SummarizationMiddleware` constructors retain their behavior. A direct struct literal must set the new `observer` field, usually to `None`.
+
+[Compare 0.0.2 to 0.0.3](https://github.com/BitterSecurity/quantum-agent-harness/compare/v0.0.2...v0.0.3).
 
 ## 0.0.2 (2026-12-07)
 
