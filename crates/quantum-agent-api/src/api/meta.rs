@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value, json};
 
 use crate::auth::ReqAuth;
-use crate::error::{ApiError, ApiResult};
+use crate::error::ApiResult;
 use crate::state::App;
 
 /// (method, path, tag, summary) of the API routes.
@@ -177,10 +177,12 @@ pub async fn profile(Query(q): Query<std::collections::HashMap<String, String>>)
 }
 
 /// `GET /threads/{id}/storage`.
-pub async fn thread_storage(State(app): State<App>, who: ReqAuth, Path(id): Path<String>) -> ApiResult<Response> {
-    if uuid::Uuid::parse_str(&id).is_err() {
-        return Err(ApiError::unprocessable("Invalid thread ID: must be a UUID"));
-    }
+pub async fn thread_storage(
+    State(app): State<App>,
+    who: ReqAuth,
+    Path(requested_id): Path<String>,
+) -> ApiResult<Response> {
+    let id = super::threads::resolve_thread_id(&app, &requested_id).await?;
     super::threads::authorized_thread(&app, &who, &id, "read", json!({})).await?;
     use quantum_agent::checkpoint::base::CheckpointConfig;
     let cfg = CheckpointConfig { thread_id: id.clone(), any_ns: true, ..Default::default() };
@@ -214,7 +216,7 @@ pub async fn thread_storage(State(app): State<App>, who: ReqAuth, Path(id): Path
     let ch_bytes: u64 = by_channel.values().map(|e| e["bytes"].as_u64().unwrap_or(0)).sum();
     let ch_count: u64 = by_channel.values().map(|e| e["versions"].as_u64().unwrap_or(0)).sum();
     Ok(axum::Json(json!({
-        "thread_id": id,
+        "thread_id": requested_id,
         "total_bytes": ck_bytes + ch_bytes + w_bytes,
         "checkpoints": {"count": ck_count, "bytes": ck_bytes},
         "channel_values": {"count": ch_count, "bytes": ch_bytes, "by_channel": by_channel},

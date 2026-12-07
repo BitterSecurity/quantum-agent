@@ -358,9 +358,14 @@ async fn info() -> axum::Json<Value> {
     }))
 }
 
-/// Upstream's `validate_uuid`.
-pub(crate) fn validate_uuid(id: &str, what: &str) -> ApiResult<()> {
-    uuid::Uuid::parse_str(id).map(drop).map_err(|_| ApiError::unprocessable(format!("Invalid {what} ID: must be a UUID")))
+/// Return the stored form of a valid UUID.
+pub(crate) fn canonical_uuid(id: &str) -> Option<String> {
+    uuid::Uuid::parse_str(id).ok().map(|uuid| uuid.to_string())
+}
+
+pub(crate) fn validate_uuid(id: &str, what: &str) -> ApiResult<String> {
+    canonical_uuid(id)
+        .ok_or_else(|| ApiError::unprocessable(format!("Invalid {what} ID: must be a UUID")))
 }
 
 /// Request body schemas embedded for compatible validation.

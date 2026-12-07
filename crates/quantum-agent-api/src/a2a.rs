@@ -1215,10 +1215,12 @@ fn validate_supports_messages(r: &Req, a: &Assistant, parts: &[Value]) -> Result
 /// The latest values of the thread among checkpoints whose metadata contains each filter.
 async fn latest_states(r: &Req, thread_id: &str, filters: &[Value]) -> DbResult<Vec<Option<quantum_agent::types::StateSnapshot>>> {
     let mut out: Vec<Option<quantum_agent::types::StateSnapshot>> = vec![None; filters.len()];
-    let Some(t) = r.app.meta.thread_get(thread_id).await? else { return Ok(out) };
-    let Some(gid) = t.metadata.get("graph_id").and_then(Value::as_str) else { return Ok(out) };
-    let Some(g) = r.app.graphs.get(gid).map(|g| g.graph.clone()) else { return Ok(out) };
-    for s in quantum_agent::pregel::get_state_history(&g, &r.app.saver, thread_id, None, None, None).await? {
+    let Some((_, Some(g))) = crate::api::threads::thread_and_graph(&r.app, thread_id).await? else {
+        return Ok(out);
+    };
+    for s in quantum_agent::pregel::get_state_history(&g, &r.app.saver, thread_id, None, None, None)
+        .await?
+    {
         let md = s.metadata.clone().unwrap_or(Value::Null);
         for (i, f) in filters.iter().enumerate() {
             if out[i].is_none() && contains(&md, f) {

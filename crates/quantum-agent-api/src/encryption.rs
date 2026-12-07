@@ -743,6 +743,9 @@ impl MetaStore for EncryptedMeta {
     async fn thread_runs(&self, thread_id: &str) -> DbResult<Option<Vec<Run>>> {
         Ok(self.inner.thread_runs(thread_id).await?.map(|v| self.dec_all(v, Encryption::decrypt_run)))
     }
+    async fn latest_run_graph_id(&self, thread_id: &str) -> DbResult<Option<String>> {
+        self.inner.latest_run_graph_id(thread_id).await
+    }
     async fn run_list_active(&self) -> DbResult<Vec<Run>> {
         Ok(self.dec_all(self.inner.run_list_active().await?, Encryption::decrypt_run))
     }
@@ -757,6 +760,10 @@ impl MetaStore for EncryptedMeta {
         self.enc.encrypt_cron(&mut c);
         self.inner.cron_put(c).await
     }
+    async fn cron_insert(&self, mut c: Cron) -> DbResult<bool> {
+        self.enc.encrypt_cron(&mut c);
+        self.inner.cron_insert(c).await
+    }
     async fn cron_modify(&self, id: &str, f: Modify<'_, Cron>) -> DbResult<Option<Cron>> {
         enc_modify!(self, cron_modify, id, f, decrypt_cron, encrypt_cron)
     }
@@ -765,6 +772,12 @@ impl MetaStore for EncryptedMeta {
     }
     async fn cron_list(&self) -> DbResult<Vec<Cron>> {
         Ok(self.dec_all(self.inner.cron_list().await?, Encryption::decrypt_cron))
+    }
+    async fn cron_search_list(&self) -> DbResult<Vec<Cron>> {
+        Ok(self.dec_all(
+            self.inner.cron_search_list().await?,
+            Encryption::decrypt_cron,
+        ))
     }
 
     // searches filter decrypted records
@@ -799,6 +812,29 @@ impl MetaStore for EncryptedMeta {
             }
             other => other,
         })
+    }
+    async fn runs_to_cancel(
+        &self,
+        thread_id: Option<&str>,
+        run_ids: Option<&[String]>,
+        statuses: &[crate::model::RunStatus],
+    ) -> DbResult<Vec<Run>> {
+        Ok(self.dec_all(
+            self.inner
+                .runs_to_cancel(thread_id, run_ids, statuses)
+                .await?,
+            Encryption::decrypt_run,
+        ))
+    }
+    // a cancel writes only fields that are never encrypted (statuses, cancel action and reason,
+    // times); whether a run is temporary is read here from its decrypted `kwargs`
+    async fn runs_stop_pending(
+        &self,
+        runs: &[&Run],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        self.inner.runs_stop_pending(runs, action, reason).await
     }
     async fn run_insert_new(&self, mut r: Run, owner: Option<(&str, f64)>) -> DbResult<bool> {
         self.enc.encrypt_run(&mut r);

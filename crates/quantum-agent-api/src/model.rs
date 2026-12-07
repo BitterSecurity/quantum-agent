@@ -321,6 +321,14 @@ fn first_attempt() -> u32 {
 }
 
 impl Run {
+    /// A stateless run's (`kwargs.temporary`): its thread is deleted once it ends.
+    pub fn is_temporary(&self) -> bool {
+        self.kwargs
+            .get("temporary")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
     pub fn to_json(&self) -> Value {
         let mut m = Map::new();
         m.insert("run_id".into(), json!(self.run_id));
