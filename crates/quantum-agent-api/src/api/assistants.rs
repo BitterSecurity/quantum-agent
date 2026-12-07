@@ -53,6 +53,9 @@ pub async fn create(State(app): State<App>, who: ReqAuth, body: Bytes) -> ApiRes
         return Err(app.graph_not_found(&graph_id));
     }
     if let Some(existing) = app.meta.assistant_get(&id).await? {
+        if app.hidden_default_assistant(&existing) {
+            return Err(ApiError::conflict(format!("Assistant {id} already exists")));
+        }
         if field_str(&b, "if_exists") == Some("do_nothing") && passes(&existing.metadata, filter.as_ref()) {
             return Ok(ok(as_answer(&app, existing.to_json())));
         }

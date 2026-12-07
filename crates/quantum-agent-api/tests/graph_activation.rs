@@ -199,6 +199,14 @@ async fn dormant_graph_toggle_controls_search_and_runs_without_erasing_assistant
             "{method} /assistants/{{id}}{suffix}"
         );
     }
+    let (status, _) = request(
+        &router,
+        "POST",
+        "/assistants",
+        Some(json!({"assistant_id":id, "graph_id":"core", "if_exists":"do_nothing"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
     let (status, _) = request(&router, "GET", &format!("/assistants/{custom_id}"), None).await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = request(
