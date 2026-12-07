@@ -114,9 +114,13 @@ if want boundaries; then
       if grep -qx "$f" <<<"$closure"; then echo "${pkg%:} depends on $f" >&2; bad=1; fi
     done
   done < tools/boundaries.txt
-  py=$(find . \( -path './apps/*/python' -o -path './apps/*/tasks/fixture' -o -path ./tools/public-audit.py -o -path ./tools/release_policy.py -o -path ./tools/test_release_policy.py -o -path ./target -o -name '.venv*' -o -name .git \) -prune -o \
+  py=$(find . \( -path './apps/*/python' -o -path './apps/*/tasks/fixture' \
+    -o -path ./tools/public-audit.py -o -path ./tools/release_policy.py -o -path ./tools/test_release_policy.py \
+    -o -path ./benchmarks/archived-comparison/render.py -o -path ./benchmarks/paired/compare.py \
+    -o -path ./benchmarks/paired/langgraph_counter.py -o -path ./benchmarks/paired/requirements.txt \
+    -o -path ./target -o -name '.venv*' -o -name .git \) -prune -o \
     \( -name '*.py' -o -name 'requirements*.txt' -o -name pyproject.toml \) -print)
-  if [ -n "$py" ]; then echo "Python outside the audit and release tools and app fixtures:" >&2; echo "$py" >&2; bad=1; fi
+  if [ -n "$py" ]; then echo "Python outside the permitted tools, benchmarks, and app fixtures:" >&2; echo "$py" >&2; bad=1; fi
   refs=$(grep -rnIE --exclude='*.md' --exclude=bundle.txt --exclude-dir=target --exclude-dir=.git --exclude-dir='.venv*' \
     '(\.\./|projects/)(langgraph|deepagents)-rs\b|upstream/[l]ibs' . || true)
   if [ -n "$refs" ]; then echo "paths into other repositories:" >&2; echo "$refs" >&2; bad=1; fi

@@ -213,17 +213,17 @@ Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
 ## Benchmarks
 
-An [archived November 2026 comparison](benchmarks/historical-langgraph-rs.md) measured Python LangGraph 1.2.24 against an earlier `langgraph-rs` prototype on the same W1 ReAct task. At 16 concurrent agents without persistence, its three-run medians were:
-
-| Metric | Python LangGraph | Earlier `langgraph-rs` |
+| Archived W1 ReAct, 16 concurrent agents | Python LangGraph | Earlier Rust prototype |
 | --- | ---: | ---: |
-| Process CPU per run | 113.0 ms | 14.7 ms |
-| Model-adjusted overhead p50 | 25.5 ms | 2.2 ms |
-| Steady anonymous process memory | 90.8 MB | 6.9 MB |
+| Process CPU (ms per completed run) ↓ | 113.0 | 14.7 |
+| Model-adjusted overhead p50 (ms) ↓ | 25.5 | 2.2 |
+| Steady anonymous memory (MiB) ↓ | 90.8 | 6.9 |
 
-In that historical workload, the Rust prototype recorded about 87% less process CPU per run, 91% less median model-adjusted overhead, and 92% less steady anonymous memory. The SQLite run did not establish a p99 latency advantage because its ranges overlapped.
-
-These historical figures are not measurements of the current Quantum Agent release. The source report's raw runs are unavailable in this repository. Read the [full table and measurement limits](benchmarks/historical-langgraph-rs.md), including SQLite results and three-run ranges. A separate [checkpoint backend comparison](benchmarks/README.md#checkpoint-backend-comparison) measures the public Quantum Agent source.
+| Comparison | Results |
+| --- | --- |
+| Python LangGraph vs earlier Rust prototype | [Archived CPU, memory, and timing tables](benchmarks/archived-comparison/) |
+| Python LangGraph vs current Quantum Agent checkout | [Run the same checkpointed workload on both](benchmarks/paired/) |
+| Quantum Agent MemorySaver vs SQLite | [Checkpoint latency and raw samples](benchmarks/checkpoint/) |
 
 ## Repository layout
 

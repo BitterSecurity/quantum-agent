@@ -53,6 +53,15 @@ async fn measure(graph: &Compiled<Counter>, saver: &Saver, backend: &str, trial:
 async fn main() -> Result<(), Fail> {
     let graph = graph()?;
     println!("backend,trial,operations,elapsed_ns,failures");
+    match std::env::args().nth(1).as_deref() {
+        Some("--memory") => {
+            let failures = measure(&graph, &Saver::memory(), "memory", 1).await;
+            assert_eq!(failures, 0, "benchmark output or checkpoint was incorrect");
+            return Ok(());
+        }
+        Some(_) => panic!("usage: checkpoint_benchmark [--memory]"),
+        None => {}
+    }
     let mut failures = 0;
     for trial in 1..=TRIALS {
         for backend in if trial % 2 == 1 {
