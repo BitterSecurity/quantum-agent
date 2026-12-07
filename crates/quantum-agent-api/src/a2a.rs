@@ -1181,7 +1181,7 @@ async fn get_assistant(r: &Req, id: &str) -> Result<Assistant, String> {
         .assistant_get(id)
         .await
         .map_err(|e| format!("Failed to get assistant '{id}': {}", crate::error::ApiError::from(e).detail))?
-        .filter(|a| crate::auth::passes(&a.metadata, filter.as_ref()))
+        .filter(|a| !r.app.hidden_default_assistant(a) && crate::auth::passes(&a.metadata, filter.as_ref()))
         .ok_or_else(|| format!("Assistant '{id}' not found"))
 }
 

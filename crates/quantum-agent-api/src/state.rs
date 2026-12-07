@@ -391,6 +391,7 @@ impl ServerConfig {
 /// Everything a request handler can reach.
 pub struct AppState {
     pub graphs: GraphRegistry,
+    graph_activation: tokio::sync::Mutex<()>,
     pub saver: Saver,
     pub store: Store,
     pub meta: Arc<dyn MetaStore>,
@@ -442,6 +443,7 @@ impl AppState {
         let HttpConfig { app: routes, options: http_cfg } = cfg.http;
         let app = Arc::new(AppState {
             graphs: cfg.graphs,
+            graph_activation: tokio::sync::Mutex::new(()),
             saver,
             store,
             meta,
@@ -498,6 +500,60 @@ impl AppState {
         Ok(())
     }
 
+    /// Activate or deactivate a graph declared at startup. New requests see a
+    /// deactivated graph as absent; runs that already resolved its graph keep
+    /// their owned reference. The default assistant record is retained so its
+    /// versions and checkpoints survive a runtime-only toggle.
+    pub async fn set_graph_active(&self, graph_id: &str, active: bool) -> ApiResult<bool> {
+        let _guard = self.graph_activation.lock().await;
+        if !self.graphs.is_known(graph_id) {
+            return Err(self.graph_not_found(graph_id));
+        }
+        if self.graphs.is_active(graph_id) == active {
+            return Ok(false);
+        }
+        if active {
+            self.graphs.prepare(graph_id).map_err(|error| ApiError::internal(format!("graph {graph_id}: {}", error.repr())))?;
+            let id = default_assistant_id(graph_id);
+            let description = self.graph_descriptions.get(graph_id).cloned();
+            if let Some(existing) = self.meta.assistant_get(&id).await? {
+                if existing.graph_id != graph_id || existing.metadata.get("created_by").and_then(Value::as_str) != Some("system") {
+                    return Err(ApiError::internal(format!("default assistant ID for graph {graph_id} belongs to another record")));
+                }
+                if existing.description != description {
+                    let updated = self.meta.assistant_update(&id, &mut |assistant: &mut Assistant| {
+                        assistant.description = description.clone();
+                        true
+                    }).await?;
+                    if updated.is_none() {
+                        return Err(ApiError::conflict(format!("default assistant for graph {graph_id} disappeared during activation")));
+                    }
+                }
+            } else {
+                let mut metadata = Map::new();
+                metadata.insert("created_by".into(), json!("system"));
+                let assistant = new_assistant(id, graph_id.into(), json!({}), json!({}), metadata, graph_id.into(), description);
+                let version = assistant.current_version();
+                self.meta.assistant_create(assistant, vec![version]).await?;
+            }
+        }
+        self.graphs.set_active(graph_id, active);
+        Ok(true)
+    }
+
+    /// Whether this is a retained system default hidden by runtime graph state.
+    pub fn hidden_default_assistant(&self, assistant: &Assistant) -> bool {
+        assistant.assistant_id == default_assistant_id(&assistant.graph_id)
+            && assistant.metadata.get("created_by").and_then(Value::as_str) == Some("system")
+            && self.graphs.is_known(&assistant.graph_id)
+            && !self.graphs.is_active(&assistant.graph_id)
+    }
+
+    /// Deterministic assistant IDs to exclude before search pagination.
+    pub fn hidden_default_assistant_ids(&self) -> Vec<String> {
+        self.graphs.known_ids().into_iter().filter(|id| !self.graphs.is_active(id)).map(|id| default_assistant_id(&id)).collect()
+    }
+
     /// Run the resource handler of `(resource, action)` (custom auth): the filter records must
     /// match and the value as the handler left it.
     pub async fn authorize(&self, who: &ReqAuth, resource: &str, action: &str, value: Value) -> ApiResult<(Option<Map<String, Value>>, Value)> {
@@ -517,7 +573,7 @@ impl AppState {
         if uuid::Uuid::parse_str(&id).is_err() {
             return Ok(None);
         }
-        Ok(self.meta.assistant_get(&id).await?)
+        Ok(self.meta.assistant_get(&id).await?.filter(|assistant| !self.hidden_default_assistant(assistant)))
     }
 
     /// The compiled graph of an assistant.

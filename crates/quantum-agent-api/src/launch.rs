@@ -51,7 +51,7 @@ use quantum_agent::errors::{Fail, fail};
 use quantum_agent::graph::Graph;
 use quantum_agent::typed::Compiled;
 
-use crate::registry::{CompileOverrides, GraphFactory, GraphRegistry};
+use crate::registry::{CompileOverrides, DormantFactory, GraphFactory, GraphRegistry, RegisteredGraph};
 use crate::state::ServerConfig;
 
 /// A graph as a user function returns it: owned (rebuildable per run with other interrupt
@@ -308,6 +308,49 @@ impl Setup {
         T: IntoServedGraph,
     {
         register_graph(&mut self.graphs, graph_id, build)
+    }
+
+    /// Declare a known optional graph without compiling it during default startup.
+    /// An owned graph may be rebuilt for run-level interrupt overrides; a shared
+    /// graph keeps the same override restriction as [`Self::graph`].
+    pub fn dormant_graph<F, T>(&mut self, graph_id: &str, build: F) -> Result<(), String>
+    where
+        F: Fn() -> T + Send + Sync + 'static,
+        T: IntoServedGraph,
+    {
+        if self.graphs.is_known(graph_id) {
+            return Err(format!("graph {graph_id} is already registered"));
+        }
+        let build = Arc::new(build);
+        let dormant: DormantFactory = Arc::new(move || {
+            match build().into_served_graph()? {
+                ServedGraph::Shared(graph) => Ok(RegisteredGraph::new(graph, None)),
+                ServedGraph::Owned(first) => {
+                    let build = build.clone();
+                    let factory: GraphFactory = Arc::new(move |overrides| {
+                        let mut graph = match build().into_served_graph()? {
+                            ServedGraph::Owned(graph) => *graph,
+                            ServedGraph::Shared(_) => {
+                                return Err(fail("ValueError", "the graph function returned a shared graph; run-level interrupts need a new graph per call"));
+                            }
+                        };
+                        apply_overrides(&mut graph, overrides)?;
+                        Ok(graph)
+                    });
+                    Ok(RegisteredGraph::new(Arc::new(*first), Some(factory)))
+                }
+            }
+        });
+        self.graphs.register_dormant(graph_id, dormant);
+        Ok(())
+    }
+
+    /// Make a declared optional graph available at startup. A build failure
+    /// prevents the server from listening.
+    pub fn initially_enable(&mut self, graph_id: &str) -> Result<(), String> {
+        self.graphs.prepare(graph_id).map_err(|error| format!("graph {graph_id}: {}", error.repr()))?;
+        self.graphs.set_active(graph_id, true);
+        Ok(())
     }
 
     /// A graph's `description` (its default assistant's).

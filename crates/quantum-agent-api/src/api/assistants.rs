@@ -79,6 +79,7 @@ async fn assistant_query(app: &App, who: &ReqAuth, b: &Map<String, Value>) -> Ap
     Ok(AssistantQuery {
         metadata: value.get("metadata").filter(|m| m.as_object().is_some_and(|m| !m.is_empty())).cloned(),
         graph_id: field_str(b, "graph_id").map(String::from),
+        hidden_assistant_ids: app.hidden_default_assistant_ids(),
         name: field_str(b, "name").map(String::from),
         auth,
         sort_by: field_str(b, "sort_by").unwrap_or("created_at").to_string(),
@@ -123,7 +124,7 @@ fn assistant_uuid(id: &str) -> ApiResult<()> {
 async fn authorized(app: &App, who: &ReqAuth, id: &str, action: &str) -> ApiResult<Option<Assistant>> {
     assistant_uuid(id)?;
     let (filter, _) = app.authorize(who, "assistants", action, json!({"assistant_id": id})).await?;
-    Ok(app.meta.assistant_get(id).await?.filter(|a| passes(&a.metadata, filter.as_ref())))
+    Ok(app.meta.assistant_get(id).await?.filter(|a| !app.hidden_default_assistant(a) && passes(&a.metadata, filter.as_ref())))
 }
 
 fn assistant_missing(app: &App, id: &str, dev_error: ApiError) -> ApiError {

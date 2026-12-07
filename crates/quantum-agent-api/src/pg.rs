@@ -1677,6 +1677,10 @@ fn assistant_where(q: &AssistantQuery) -> (String, Vec<Value>) {
         params.push(Value::String(g.clone()));
         w.push(format!("data->>'graph_id' = ${}::text", params.len()));
     }
+    if !q.hidden_assistant_ids.is_empty() {
+        params.push(Value::Array(q.hidden_assistant_ids.iter().cloned().map(Value::String).collect()));
+        w.push(format!("(data->>'assistant_id' = ANY(ARRAY(SELECT jsonb_array_elements_text(${}::jsonb))) AND data->'metadata'->>'created_by' = 'system') IS NOT TRUE", params.len()));
+    }
     if let Some(n) = &q.name {
         params.push(Value::String(n.to_lowercase()));
         w.push(format!("position(${}::text in lower(data->>'name')) > 0", params.len()));

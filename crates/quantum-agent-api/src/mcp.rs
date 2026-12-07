@@ -161,7 +161,7 @@ pub fn normalize_name(name: &str) -> String {
 /// Assistants visible to the caller, newest first (`assistants.search`).
 async fn visible_assistants(app: &App, who: &ReqAuth, offset: usize, limit: usize) -> Result<Vec<Assistant>, (i64, String)> {
     let (auth, _) = app.authorize(who, "assistants", "search", json!({"limit": limit, "offset": offset})).await.map_err(|e| (-32602, e.detail))?;
-    let q = crate::meta::AssistantQuery { auth, sort_by: "created_at".into(), desc: true, limit, offset, ..Default::default() };
+    let q = crate::meta::AssistantQuery { auth, hidden_assistant_ids: app.hidden_default_assistant_ids(), sort_by: "created_at".into(), desc: true, limit, offset, ..Default::default() };
     Ok(app.meta.assistant_search(&q).await.map_err(|e| (-32603, e.to_string()))?.0)
 }
 
