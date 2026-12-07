@@ -9,7 +9,7 @@
 | Throughput | 100 divided by the measured elapsed interval. |
 | CPU and RSS | GNU time measures whole-process user plus system CPU and peak RSS, including startup. CPU resolution is 10 ms. |
 | Output | Median and min–max per engine, per-trial CSV, and environment metadata. |
-| Scope | Single thread and in-memory persistence. No model calls, SQLite, or server traffic. |
+| Scope | One graph thread with sequential invocations and in-memory persistence. Each runtime uses its default async executor. No model calls, SQLite, or server traffic. |
 
 ## Run
 
