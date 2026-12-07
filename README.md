@@ -213,7 +213,7 @@ Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
 ## Benchmarks
 
-| Archived W1 ReAct, 16 concurrent agents | Python LangGraph | Earlier Rust prototype |
+| Archived W1 ReAct, 16 concurrent agents | Python LangGraph | Quantum Agent¹ |
 | --- | ---: | ---: |
 | Process CPU (ms per completed run) ↓ | 113.0 | 14.7 |
 | Model-adjusted overhead p50 (ms) ↓ | 25.5 | 2.2 |
@@ -221,9 +221,11 @@ Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
 | Comparison | Results |
 | --- | --- |
-| Python LangGraph vs earlier Rust prototype | [Archived CPU, memory, and timing tables](benchmarks/archived-comparison/) |
+| Python LangGraph vs Quantum Agent¹ | [CPU, memory, latency, throughput, and cloud cost](benchmarks/) |
 | Python LangGraph vs current Quantum Agent checkout | [Run the same checkpointed workload on both](benchmarks/paired/) |
 | Quantum Agent MemorySaver vs SQLite | [Checkpoint latency and raw samples](benchmarks/checkpoint/) |
+
+¹ Historical measurements of the earlier Rust runtime in Quantum Agent's lineage. See the [tested versions](benchmarks/archived-comparison/METHOD.md).
 
 ## Repository layout
 
