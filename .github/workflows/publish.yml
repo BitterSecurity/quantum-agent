@@ -1,0 +1,81 @@
+name: Publish Agent crate to crates.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Approved stable release version (X.Y.Z)
+        required: true
+        type: string
+      commit:
+        description: Full SHA of the approved release commit
+        required: true
+        type: string
+      package:
+        description: Workspace crate to verify or publish
+        required: true
+        type: choice
+        options:
+          - quantum-agent-checkpoint
+          - quantum-agent-derive
+          - quantum-agent-sdk
+          - quantum-agent-checkpoint-conformance
+          - quantum-agent-checkpoint-sqlite
+          - quantum-agent-checkpoint-postgres
+          - quantum-agent
+          - quantum-agent-llm
+          - quantum-agent-api
+          - quantum-agent-cli
+      publish:
+        description: Upload after the dry run
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io-quantum-agent
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: crates-io
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the release tag and select its source
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_COMMIT: ${{ inputs.commit }}
+          RELEASE_PACKAGE: ${{ inputs.package }}
+        run: |
+          [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "refs/tags/v$RELEASE_VERSION^{commit}")" = "$RELEASE_COMMIT"
+          git merge-base --is-ancestor "$RELEASE_COMMIT" HEAD
+          git checkout --detach "$RELEASE_COMMIT"
+          cargo metadata --no-deps --locked --format-version 1 |
+            jq -e --arg pkg "$RELEASE_PACKAGE" --arg v "$RELEASE_VERSION" '
+              .workspace_members as $members |
+              any(.packages[]; .id as $id |
+                ($members | index($id)) != null and .name == $pkg and
+                .version == $v and (.publish == null or (.publish | index("crates-io")) != null))
+            ' >/dev/null
+      - name: Verify the registry package
+        env:
+          RELEASE_PACKAGE: ${{ inputs.package }}
+        run: cargo publish --dry-run --locked --package "$RELEASE_PACKAGE"
+      - name: Publish to crates.io
+        if: inputs.publish
+        env:
+          RELEASE_PACKAGE: ${{ inputs.package }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          test -n "$CARGO_REGISTRY_TOKEN"
+          cargo publish --locked --package "$RELEASE_PACKAGE"

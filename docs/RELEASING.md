@@ -32,6 +32,20 @@ For each name, run `cargo publish --dry-run -p <crate> --locked`, then `cargo pu
 
 Quantum Agent Harness depends on the published `quantum-agent`, `quantum-agent-llm`, and `quantum-agent-sdk` versions. Publish Harness after those packages are available and its own release checks pass.
 
+### Publish from GitHub Actions
+
+Store a crates.io token with publish access to the Agent crates in the
+`CARGO_REGISTRY_TOKEN` secret for the `crates-io` environment.
+The environment accepts only `main` and requires maintainer approval.
+
+For each crate in the order above, run **Publish Agent crate to crates.io**
+on `main`. Enter the chosen version, the full SHA of its release tag, and the
+crate name. Enable **Upload after the dry run** to publish.
+The workflow verifies the tag, SHA, and package version before the dry run.
+Wait for that run to finish before dispatching a dependent crate.
+If a release stops partway through, resume with the first crate that is
+missing from crates.io.
+
 ## Finish the release
 
 Create a GitHub Release from the existing `v<version>` tag after every crate upload succeeds. Use the released `CHANGELOG.md` entry as the release notes and link each crate version. Test a clean consumer project with registry dependencies and no local Cargo patches. Record the result in the release notes. Delete the release branch after confirming the tag and release. Keep the tag.
