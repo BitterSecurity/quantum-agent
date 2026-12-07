@@ -28,8 +28,9 @@ async def main() -> None:
     checkpoint = await graph.aget_state(config)
     if checkpoint.values["count"] != 100:
         raise RuntimeError("final checkpoint did not contain 100")
+    elapsed_ns = perf_counter_ns() - start
     print("backend,trial,operations,elapsed_ns,failures")
-    print(f"memory,1,100,{perf_counter_ns() - start},0")
+    print(f"memory,1,100,{elapsed_ns},0")
 
 
 if __name__ == "__main__":
