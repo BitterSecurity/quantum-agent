@@ -79,7 +79,7 @@ impl GraphSlot {
     }
 }
 
-/// Graph id → graph, in registration order.
+/// Known graph IDs mapped to active or dormant slots, in registration order.
 #[derive(Clone, Default)]
 pub struct GraphRegistry {
     graphs: IndexMap<String, Arc<GraphSlot>>,
@@ -188,7 +188,7 @@ impl GraphRegistry {
         self.descriptions.clone()
     }
 
-    /// Graph ids in registration order.
+    /// Active graph IDs in registration order.
     pub fn ids(&self) -> Vec<String> {
         self.graphs
             .iter()

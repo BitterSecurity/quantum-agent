@@ -18,8 +18,9 @@ Trusted custom `http.app` routes can extract `axum::Extension<App>` and call
 `app.set_graph_active("optional", true).await` or pass `false` to disable.
 The result is `true` when state changed and `false` for an idempotent request.
 The host owns bundle names, authorization, and rules such as refusing to
-disable its core graph. Custom routes should use the API's custom route auth
-option when they are exposed outside a trusted local boundary.
+disable its core graph. When exposed outside a trusted local boundary, custom
+routes require a configured `Auth` handler together with
+`enable_custom_route_auth`; the option alone does not authenticate requests.
 
 On first enable, the factory compiles once and the API ensures the graph's
 deterministic system assistant exists before admitting new runs. A failed

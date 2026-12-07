@@ -560,7 +560,7 @@ impl AppState {
         crate::auth::handle_event(self.auth.as_deref(), who, resource, action, value).await
     }
 
-    /// The assistant id a request names (upstream's `get_assistant_id`): a registered graph id
+    /// The assistant id a request names (upstream's `get_assistant_id`): an active graph id
     /// means its default assistant, anything else is the id as given.
     pub fn assistant_id(&self, id_or_graph: &str) -> String {
         if self.graphs.get(id_or_graph).is_some() { default_assistant_id(id_or_graph) } else { id_or_graph.to_string() }
