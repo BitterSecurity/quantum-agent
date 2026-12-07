@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+Proposed for `0.0.3` in [PR #11](https://github.com/BitterSecurity/quantum-agent-harness/pull/11). Publication has not occurred.
+
 - Add a request-scoped summarization observer so hosts can report compaction progress and distinguish a summarizer failure from a main-model failure. See [PR #10](https://github.com/BitterSecurity/quantum-agent-harness/pull/10) and [Decepticon #1303](https://github.com/BitterSecurity/Decepticon/issues/1303).
 - Consolidate release history into the repository-root `CHAGELOG.md` and update the release procedure to use it in [PR #10](https://github.com/BitterSecurity/quantum-agent-harness/pull/10).
 - Include graph configuration in all three Harness templates so projects scaffolded by `quantum-agent new` can run with `quantum-agent dev`.
+- Upgrade note: `SummarizationMiddleware` constructors retain their behavior. A direct struct literal must set the new `observer` field, usually to `None`.
 
 ## 0.0.2 (2026-12-07)
 
