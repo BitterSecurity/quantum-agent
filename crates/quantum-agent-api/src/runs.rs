@@ -425,10 +425,13 @@ impl RunHandle {
         self.progress.borrow().1
     }
 
-    /// Ask the run to stop (the first request wins).
+    /// Ask the run to stop: the first request wins, but a rollback supersedes an interrupt (as
+    /// a cancel request records it over one).
     pub fn request_cancel(&self, action: &str, reason: &str) {
         self.cancel.send_if_modified(|c| {
-            if c.is_some() {
+            if c.as_ref()
+                .is_some_and(|c| c.action == "rollback" || action != "rollback")
+            {
                 return false;
             }
             *c = Some(CancelRequest { action: action.into(), reason: reason.into() });
@@ -905,6 +908,13 @@ pub async fn create_run(app: &App, thread_id: Option<&str>, req: RunRequest) -> 
             "Invalid assistant: '{aid_raw}'. Must be either:\n- A valid assistant UUID, or\n- One of the registered graphs: {ids}"
         )));
     }
+    let thread_id = thread_id
+        .map(|id| {
+            crate::api::canonical_uuid(id)
+                .ok_or_else(|| ApiError::unprocessable("Invalid thread ID"))
+        })
+        .transpose()?;
+    let thread_id = thread_id.as_deref();
     let checkpoint_id = req.checkpoint_id()?;
     let (assistant, stored_thread) = match thread_id {
         Some(t) => app.meta.assistant_and_thread(&aid, t).await?,
@@ -1207,8 +1217,62 @@ fn build_kwargs(req: &RunRequest, a: &crate::model::Assistant, thread_id: &str, 
     })
 }
 
-/// Stop an active run (`interrupt`: keep what it saved; `rollback`: also drop the run and its
-/// checkpoints). A run executing on another instance is cancelled there.
+/// Cancel runs as upstream's `Runs.cancel` does in its request, then tell whoever holds them to
+/// stop: the pending ones are stopped here ([`MetaStore::runs_stop_pending`]), the running ones
+/// marked for their executor ([`MetaStore::runs_mark_cancel`]), which records their end. A run
+/// claimed since it was read as pending is marked instead, and one requeued since it was read
+/// as running (a drain, a failed attempt) is stopped. The ids of the runs stopped here.
+///
+/// [`MetaStore::runs_stop_pending`]: crate::meta::MetaStore::runs_stop_pending
+/// [`MetaStore::runs_mark_cancel`]: crate::meta::MetaStore::runs_mark_cancel
+pub async fn cancel_runs(
+    app: &App,
+    runs: &[Run],
+    action: &str,
+    reason: &str,
+) -> crate::meta::DbResult<Vec<String>> {
+    let pending: Vec<&Run> = runs
+        .iter()
+        .filter(|r| r.status == RunStatus::Pending)
+        .collect();
+    let mut stopped = if pending.is_empty() {
+        Vec::new()
+    } else {
+        app.meta.runs_stop_pending(&pending, action, reason).await?
+    };
+    let running: Vec<String> = runs
+        .iter()
+        .filter(|r| {
+            r.status == RunStatus::Running
+                || (r.status == RunStatus::Pending && !stopped.contains(&r.run_id))
+        })
+        .map(|r| r.run_id.clone())
+        .collect();
+    let marked = if running.is_empty() {
+        Vec::new()
+    } else {
+        app.meta.runs_mark_cancel(&running, action, reason).await?
+    };
+    let requeued: Vec<&Run> = runs
+        .iter()
+        .filter(|r| r.status == RunStatus::Running && !marked.contains(&r.run_id))
+        .collect();
+    if !requeued.is_empty() {
+        stopped.extend(
+            app.meta
+                .runs_stop_pending(&requeued, action, reason)
+                .await?,
+        );
+    }
+    for r in runs.iter().filter(|r| r.status.is_active()) {
+        cancel_run(app, r, action, reason).await;
+    }
+    Ok(stopped)
+}
+
+/// Tell whoever holds an active run to stop it (`interrupt`: keep what it saved; `rollback`:
+/// also drop the run and its checkpoints): this instance's worker, or the instance executing
+/// it. The worker records the end, as the cancel it was told of.
 pub async fn cancel_run(app: &App, run: &Run, action: &str, reason: &str) {
     if let Some(h) = app.runs.handle(&run.run_id).filter(|h| !h.is_done()) {
         h.request_cancel(action, reason);
@@ -1668,6 +1732,12 @@ async fn execute_run(app: App, run: Run, h: Arc<RunHandle>, temporary: bool) -> 
             crate::meta::Claim::Claimed(r) => break (*r, guard, permit),
             // deleted, cancelled or taken while queued
             crate::meta::Claim::Gone => {
+                let cancelled = h.cancel.borrow().clone();
+                if let Some(c) = cancelled {
+                    return finish_cancelled_pending(&app, &run, &h, &c)
+                        .await
+                        .map(|()| false);
+                }
                 h.release();
                 return Ok(false);
             }
@@ -1701,7 +1771,9 @@ async fn execute_run(app: App, run: Run, h: Arc<RunHandle>, temporary: bool) -> 
     let graph_id = run.kwargs.pointer("/config/configurable/graph_id").and_then(Value::as_str).map(String::from);
     let drains = run.drains.min(run.attempt.saturating_sub(1));
     let failed_attempts = run.attempt - drains;
-    let (mut outcome, last_state) = if failed_attempts > app.settings.max_retries {
+    let (mut outcome, last_state) = if let Some(c) = recorded_cancel(&run) {
+        (Outcome::Cancelled(c), None)
+    } else if failed_attempts > app.settings.max_retries {
         tracing::error!(run_id = %run.run_id, attempt = run.attempt, "Run exceeded max attempts");
         crate::metrics::RUN_EXCEED_MAX_ATTEMPTS_AT_START.add(1);
         let e = quantum_agent::errors::fail(
@@ -1825,8 +1897,16 @@ async fn execute_run(app: App, run: Run, h: Arc<RunHandle>, temporary: bool) -> 
             (status, json!({ "__error__": err }), Some(err))
         }
         Outcome::Cancelled(c) => {
-            let err = json!({"error": "UserInterrupt", "message": c.reason});
-            (RunStatus::Interrupted, json!({ "__error__": err }), None)
+            let kind = if c.action == "rollback" {
+                "UserRollback"
+            } else {
+                "UserInterrupt"
+            };
+            (
+                RunStatus::Interrupted,
+                json!({ "__error__": {"error": kind, "message": c.reason} }),
+                None,
+            )
         }
     };
     let t = now();
@@ -2038,7 +2118,9 @@ async fn record_result(app: &App, run: &Run, d: &Recorded<'_>) -> DbResult<Recor
         }
         r.status = d.status;
         r.updated_at = d.t.to_string();
-        if let Some(c) = d.cancel {
+        if let Some(c) = d.cancel
+            && r.cancel_action.is_none()
+        {
             r.cancel_reason = Some(c.reason.clone());
             r.cancel_action = Some(c.action.clone());
         }
@@ -2050,29 +2132,32 @@ async fn record_result(app: &App, run: &Run, d: &Recorded<'_>) -> DbResult<Recor
     })
 }
 
-async fn finish_cancelled_pending(app: &App, run: &Run, h: &RunHandle, c: &CancelRequest) -> DbResult<()> {
-    let t = now();
-    if c.action == "rollback" {
-        app.meta.run_delete(&run.run_id).await?;
-    } else {
+/// The cancel recorded on a run by a request ([`cancel_runs`]) that its executor did not end.
+fn recorded_cancel(run: &Run) -> Option<CancelRequest> {
+    let action = run.cancel_action.clone()?;
+    let reason = run
+        .cancel_reason
+        .clone()
+        .unwrap_or_else(|| cancel_reason(&action));
+    Some(CancelRequest { action, reason })
+}
+
+/// A run cancelled before it started: stopped as a cancel request stops it, unless the request
+/// already did; its waiters answered.
+async fn finish_cancelled_pending(
+    app: &App,
+    run: &Run,
+    h: &RunHandle,
+    c: &CancelRequest,
+) -> DbResult<()> {
+    if app
+        .meta
+        .run_get(&run.run_id)
+        .await?
+        .is_some_and(|r| r.status == RunStatus::Pending)
+    {
         app.meta
-            .run_modify(&run.run_id, &mut |r: &mut Run| {
-                r.status = RunStatus::Interrupted;
-                r.updated_at = t.clone();
-                r.cancel_reason = Some(c.reason.clone());
-                r.cancel_action = Some(c.action.clone());
-            })
-            .await?;
-    }
-    // the thread is no longer busy unless another run is queued on it
-    let busy = app.meta.run_list(&run.thread_id).await?.iter().any(|r| r.run_id != run.run_id && r.status.is_active());
-    if !busy {
-        app.meta
-            .thread_modify(&run.thread_id, &mut |th: &mut Thread| {
-                if th.status == ThreadStatus::Busy {
-                    th.status = ThreadStatus::Idle;
-                }
-            })
+            .runs_stop_pending(&[run], &c.action, &c.reason)
             .await?;
     }
     h.finish(json!({"__error__": {"error": "UserInterrupt", "message": c.reason}}));
@@ -2260,6 +2345,8 @@ async fn run_graph(
         (r, last) = &mut fut => (Outcome::Done(r), last),
         c = cancel => {
             let _ = fut.await;
+            // a rollback that came while the run stopped supersedes the interrupt
+            let c = h.cancel.borrow().clone().unwrap_or(c);
             (Outcome::Cancelled(c), None)
         }
         // `BG_JOB_TIMEOUT_SECS` (upstream, default 86400): a run that runs longer fails with
@@ -2445,15 +2532,11 @@ async fn wait_thread_free(notices: Option<tokio::sync::broadcast::Receiver<crate
 }
 
 /// A run cut off while executing (its server died): retried from its input with the next
-/// attempt, as the reference's runtime retries runs left running; one with a recorded
-/// interrupt stays interrupted.
+/// attempt, as the reference's runtime retries runs left running; the attempt that claims a
+/// run with a recorded cancel ends it as cancelled instead of running it ([`recorded_cancel`]).
 async fn retry_orphan(app: &App, run: &Run) -> DbResult<Option<Run>> {
     if run.status != RunStatus::Running {
         return Ok(Some(run.clone()));
-    }
-    if run.cancel_action.as_deref() == Some("interrupt") {
-        app.meta.run_modify(&run.run_id, &mut |r: &mut Run| r.status = RunStatus::Interrupted).await?;
-        return Ok(None);
     }
     // the owner may have recorded the run's result (or requeued it) between the take and here:
     // only the attempt that was taken is retried
@@ -2530,7 +2613,7 @@ pub async fn reclaim_expired(app: &App) -> DbResult<usize> {
             }
         };
         tracing::info!(run_id = %r.run_id, attempt = r.attempt, "took over run");
-        let temporary = r.kwargs.get("temporary").and_then(Value::as_bool).unwrap_or(false);
+        let temporary = r.is_temporary();
         spawn_after(app, r, temporary, logged);
         n += 1;
     }
@@ -2555,7 +2638,7 @@ pub async fn recover(app: &App) -> DbResult<()> {
         }
         let Some(run) = retry_orphan(app, &run).await? else { continue };
         tracing::info!(run_id = %run.run_id, attempt = run.attempt, "recovered pending run");
-        let temporary = run.kwargs.get("temporary").and_then(Value::as_bool).unwrap_or(false);
+        let temporary = run.is_temporary();
         spawn(app, run, temporary);
     }
     Ok(())
@@ -2705,6 +2788,137 @@ mod retention_tests {
         for (tid, id) in &runs {
             assert_eq!(call(&r, "GET", &format!("/threads/{tid}/runs/{id}/join"), json!({})).await, json!({"count": 2}));
         }
+    }
+
+    /// A run whose cancel a request recorded while another process executed it (that process
+    /// died, or drained it) is ended as cancelled by the attempt that takes it over, not run
+    /// again: interrupted with the recorded reason, or deleted on rollback; its thread idle.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_recorded_cancel_ends_the_run_that_is_taken_over() {
+        for action in ["interrupt", "rollback"] {
+            let app = chain_app().await;
+            let r = crate::api::router(app.clone(), None);
+            let tid = call(&r, "POST", "/threads", json!({})).await["thread_id"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            app.meta
+                .thread_modify(&tid, &mut |t: &mut Thread| t.status = ThreadStatus::Busy)
+                .await
+                .unwrap();
+            let reason = bulk_cancel_reason(action);
+            let run = Run {
+                run_id: new_id(),
+                thread_id: tid.clone(),
+                assistant_id: "a".into(),
+                metadata: Map::new(),
+                status: RunStatus::Running,
+                kwargs: json!({"input": {"count": 0}, "config": {"configurable": {"graph_id": "chain"}}}),
+                multitask_strategy: "enqueue".into(),
+                created_at: now(),
+                updated_at: now(),
+                cancel_reason: Some(reason.clone()),
+                cancel_action: Some(action.into()),
+                // its last attempt: the takeover is past the retry limit
+                attempt: app.settings.max_retries,
+                drains: 0,
+                resume: false,
+            };
+            app.meta.run_put(run.clone()).await.unwrap();
+            recover(&app).await.unwrap();
+            let h = app.runs.handle(&run.run_id).expect("taken over");
+            let kind = if action == "rollback" {
+                "UserRollback"
+            } else {
+                "UserInterrupt"
+            };
+            assert_eq!(
+                h.wait_output().await,
+                json!({"__error__": {"error": kind, "message": reason}}),
+                "{action}"
+            );
+            let stored = app.meta.run_get(&run.run_id).await.unwrap();
+            match action {
+                "rollback" => assert!(stored.is_none(), "rolled back run kept: {stored:?}"),
+                _ => {
+                    let stored = stored.unwrap();
+                    assert_eq!(
+                        (stored.status, stored.cancel_reason.as_deref()),
+                        (RunStatus::Interrupted, Some(reason.as_str()))
+                    );
+                }
+            }
+            let t = app.meta.thread_get(&tid).await.unwrap().unwrap();
+            assert_eq!(
+                (t.status, t.values),
+                (ThreadStatus::Idle, None),
+                "{action}: the graph ran again"
+            );
+        }
+    }
+
+    /// A run read as running that went back to the queue before the cancel's write (a drain, a
+    /// failed attempt) and that no one holds is stopped by the cancel, not left to run.
+    #[tokio::test]
+    async fn a_cancel_stops_a_run_requeued_since_it_was_read() {
+        let app = chain_app().await;
+        let r = crate::api::router(app.clone(), None);
+        let tid = call(&r, "POST", "/threads", json!({})).await["thread_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let queued = Run {
+            run_id: new_id(),
+            thread_id: tid.clone(),
+            assistant_id: "a".into(),
+            metadata: Map::new(),
+            status: RunStatus::Pending,
+            kwargs: json!({"input": {"count": 0}, "config": {"configurable": {"graph_id": "chain"}}}),
+            multitask_strategy: "enqueue".into(),
+            created_at: now(),
+            updated_at: now(),
+            cancel_reason: None,
+            cancel_action: None,
+            attempt: 2,
+            drains: 1,
+            resume: true,
+        };
+        app.meta.run_put(queued.clone()).await.unwrap();
+        let read = Run {
+            status: RunStatus::Running,
+            attempt: 1,
+            ..queued.clone()
+        };
+        let stopped = cancel_runs(&app, &[read], "interrupt", &bulk_cancel_reason("interrupt"))
+            .await
+            .unwrap();
+        assert_eq!(stopped, vec![queued.run_id.clone()]);
+        assert_eq!(
+            app.meta
+                .run_get(&queued.run_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .status,
+            RunStatus::Interrupted
+        );
+    }
+
+    /// A rollback asked after an interrupt supersedes it; nothing supersedes a rollback.
+    #[tokio::test]
+    async fn a_rollback_supersedes_an_interrupt() {
+        let app = chain_app().await;
+        let h = app.runs.new_handle("r", "t", false);
+        h.request_cancel("interrupt", "i");
+        h.request_cancel("rollback", "r");
+        h.request_cancel("interrupt", "i2");
+        assert_eq!(
+            h.cancel
+                .borrow()
+                .as_ref()
+                .map(|c| (c.action.as_str(), c.reason.as_str())),
+            Some(("rollback", "r"))
+        );
     }
 
     /// A thread-less run is forgotten with its temporary thread when it ends. The stream its

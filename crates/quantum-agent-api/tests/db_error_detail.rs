@@ -184,31 +184,230 @@ async fn a_failed_thread_operation_answers_upstreams_error_for_it() {
     check(
         &s,
         &[
-            ("POST", "/threads", json!({"metadata": {"k": 1}}), W("lgs_thread"), 500, r#"{"detail":"failed to insert thread <id>"}"#),
-            ("GET", "/threads/<thread>", n.clone(), R("lgs_thread"), 500, r#"{"detail":"failed to get thread <thread> from database"}"#),
-            ("PATCH", "/threads/<thread>", json!({"metadata": {"x": 1}}), W("lgs_thread"), 500, r#"{"detail":"failed to patch thread <thread>"}"#),
-            ("PATCH", "/threads/<thread>", json!({"metadata": {"x": 1}}), R("lgs_thread"), 500, r#"{"detail":"failed to patch thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), W("lgs_thread"), 500, r#"{"detail":"failed to delete thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), R("lgs_thread"), 500, r#"{"detail":"failed to delete thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), W("lgs_run"), 500, r#"{"detail":"failed to delete runs for thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), R("lgs_run"), 500, r#"{"detail":"failed to delete runs for thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), W("checkpoint_writes"), 500, r#"{"detail":"failed to delete checkpoints for thread <thread>"}"#),
-            ("DELETE", "/threads/<thread>", n.clone(), R("checkpoints"), 500, r#"{"detail":"failed to delete checkpoints for thread <thread>"}"#),
-            ("POST", "/threads/<thread>/copy", n.clone(), W("lgs_thread"), 500, r#"{"detail":"failed to copy thread <thread>"}"#),
-            ("POST", "/threads/<thread>/copy", n.clone(), R("lgs_thread"), 500, r#"{"detail":"failed to copy thread <thread>"}"#),
-            ("POST", "/threads/<thread>/copy", n.clone(), W("checkpoint_blobs"), 500, r#"{"detail":"failed to copy checkpoint data for thread <thread>"}"#),
-            ("POST", "/threads/<thread>/copy", n.clone(), R("checkpoints"), 500, r#"{"detail":"failed to copy checkpoint data for thread <thread>"}"#),
-            ("POST", "/threads/<thread>/copy", n.clone(), R("lgs_run"), 500, r#"{"detail":"failed to set status of copied thread <thread>"}"#),
-            ("POST", "/threads/search", json!({}), R("lgs_thread"), 500, r#"{"detail":"failed to search threads"}"#),
-            ("POST", "/threads/count", json!({}), R("lgs_thread"), 500, r#"{"detail":"failed to count threads"}"#),
-            ("POST", "/threads/prune", json!({"thread_ids": ["<thread>"], "strategy": "delete"}), R("lgs_thread"), 200, r#"{"pruned_count":0}"#),
-            ("POST", "/threads/prune", json!({"thread_ids": ["<thread>"], "strategy": "keep_latest"}), R("lgs_thread"), 200, r#"{"pruned_count":1}"#),
-            ("GET", "/threads/<thread>/state", n.clone(), R("lgs_thread"), 500, r#"{"detail":"failed to get thread <thread> from database"}"#),
-            ("GET", "/threads/<thread>/state", n.clone(), R("checkpoints"), 500, "Internal Server Error"),
-            ("POST", "/threads/<thread>/history", json!({"limit": 10}), R("checkpoint_blobs"), 500, "Internal Server Error"),
-            ("POST", "/threads/<thread>/state", json!({"values": {"inp": "upd"}, "as_node": "node"}), W("lgs_thread"), 500, r#"{"detail":"failed to update thread <thread> status"}"#),
-            ("POST", "/threads/<thread>/state", json!({"values": {"inp": "upd"}, "as_node": "node"}), R("lgs_run"), 500, r#"{"detail":"failed to count runs"}"#),
-            ("POST", "/threads/<thread>/state", json!({"values": {"inp": "upd"}, "as_node": "node"}), W("checkpoints"), 500, "Internal Server Error"),
+            (
+                "POST",
+                "/threads",
+                json!({"metadata": {"k": 1}}),
+                W("lgs_thread"),
+                500,
+                r#"{"detail":"failed to insert thread <id>"}"#,
+            ),
+            (
+                "GET",
+                "/threads/<thread>",
+                n.clone(),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to get thread <thread> from database"}"#,
+            ),
+            (
+                "PATCH",
+                "/threads/<thread>",
+                json!({"metadata": {"x": 1}}),
+                W("lgs_thread"),
+                500,
+                r#"{"detail":"failed to patch thread <thread>"}"#,
+            ),
+            (
+                "PATCH",
+                "/threads/<thread>",
+                json!({"metadata": {"x": 1}}),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to patch thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                W("lgs_thread"),
+                500,
+                r#"{"detail":"failed to delete thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to delete thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                W("lgs_run"),
+                500,
+                r#"{"detail":"failed to delete runs for thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to delete runs for thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                W("checkpoint_writes"),
+                500,
+                r#"{"detail":"failed to delete checkpoints for thread <thread>"}"#,
+            ),
+            (
+                "DELETE",
+                "/threads/<thread>",
+                n.clone(),
+                R("checkpoints"),
+                500,
+                r#"{"detail":"failed to delete checkpoints for thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/copy",
+                n.clone(),
+                W("lgs_thread"),
+                500,
+                r#"{"detail":"failed to copy thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/copy",
+                n.clone(),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to copy thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/copy",
+                n.clone(),
+                W("checkpoint_blobs"),
+                500,
+                r#"{"detail":"failed to copy checkpoint data for thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/copy",
+                n.clone(),
+                R("checkpoints"),
+                500,
+                r#"{"detail":"failed to copy checkpoint data for thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/copy",
+                n.clone(),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to set status of copied thread <thread>"}"#,
+            ),
+            (
+                "POST",
+                "/threads/search",
+                json!({}),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to search threads"}"#,
+            ),
+            (
+                "POST",
+                "/threads/count",
+                json!({}),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to count threads"}"#,
+            ),
+            (
+                "POST",
+                "/threads/prune",
+                json!({"thread_ids": ["<thread>"], "strategy": "delete"}),
+                R("lgs_thread"),
+                200,
+                r#"{"pruned_count":0}"#,
+            ),
+            (
+                "POST",
+                "/threads/prune",
+                json!({"thread_ids": ["<thread>"], "strategy": "keep_latest"}),
+                R("lgs_thread"),
+                200,
+                r#"{"pruned_count":1}"#,
+            ),
+            (
+                "GET",
+                "/threads/<thread>/state",
+                n.clone(),
+                R("lgs_thread"),
+                500,
+                r#"{"detail":"failed to get thread <thread> from database"}"#,
+            ),
+            (
+                "GET",
+                "/threads/<thread>/state",
+                n.clone(),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to get graph_id"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/history",
+                json!({"limit": 10}),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to get graph_id"}"#,
+            ),
+            (
+                "GET",
+                "/threads/<thread>/history",
+                n.clone(),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to get graph_id"}"#,
+            ),
+            (
+                "GET",
+                "/threads/<thread>/state",
+                n.clone(),
+                R("checkpoints"),
+                500,
+                "Internal Server Error",
+            ),
+            (
+                "POST",
+                "/threads/<thread>/history",
+                json!({"limit": 10}),
+                R("checkpoint_blobs"),
+                500,
+                "Internal Server Error",
+            ),
+            (
+                "POST",
+                "/threads/<thread>/state",
+                json!({"values": {"inp": "upd"}, "as_node": "node"}),
+                W("lgs_thread"),
+                500,
+                r#"{"detail":"failed to update thread <thread> status"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/state",
+                json!({"values": {"inp": "upd"}, "as_node": "node"}),
+                R("lgs_run"),
+                500,
+                r#"{"detail":"failed to count runs"}"#,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/state",
+                json!({"values": {"inp": "upd"}, "as_node": "node"}),
+                W("checkpoints"),
+                500,
+                "Internal Server Error",
+            ),
         ],
     )
     .await;
@@ -255,6 +454,39 @@ async fn a_failed_run_operation_answers_upstreams_error_for_it() {
             ("POST", "/threads/<thread>/runs/stream", json!({"assistant_id": "plain", "input": {"inp": "x"}, "stream_mode": "values"}), W("checkpoints"), 200, CHECKPOINTER_FAILED),
             ("POST", "/threads/<thread>/runs/stream", json!({"assistant_id": "plain", "input": {"inp": "x"}, "stream_mode": "values"}), R("checkpoint_blobs"), 200, CHECKPOINTER_FAILED),
             ("POST", "/runs/cancel", json!({"thread_id": "<thread>", "run_ids": ["<run>"]}), R("lgs_run"), 500, r#"{"detail":"failed to get run and thread IDs when canceling runs"}"#),
+        ],
+    )
+    .await;
+}
+
+/// A cancel writes its runs (and their threads) in the request, so a write that fails answers
+/// 500 (upstream's probe rows B2); `/runs/cancel` without `run_ids` is invalid before any
+/// read (upstream's schema: `thread only`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_cancel_write_answers_upstreams_error_for_it() {
+    let Some(s) = Stack::new().await else { return };
+    let n = Value::Null;
+    let one = "/threads/<idle_thread>/runs/<pending_run>/cancel";
+    let bulk = json!({"thread_id": "<idle_thread>", "run_ids": ["<pending_run>"]});
+    let failed = r#"{"detail":"failed to cancel runs (action: interrupt)"}"#;
+    let failed_rollback = r#"{"detail":"failed to cancel runs (action: rollback)"}"#;
+    let lookup = r#"{"detail":"failed to get run and thread IDs when canceling runs"}"#;
+    check(
+        &s,
+        &[
+            ("POST", one, n.clone(), W("lgs_run"), 500, failed),
+            ("POST", one, n.clone(), W("lgs_thread"), 500, failed),
+            ("POST", one, n.clone(), R("lgs_thread"), 500, lookup),
+            ("POST", "/threads/<idle_thread>/runs/<pending_run>/cancel?action=rollback", n.clone(), W("lgs_run"), 500, failed_rollback),
+            ("POST", "/threads/<idle_thread>/runs/<pending_run>/cancel?action=rollback", n.clone(), W("lgs_thread"), 500, failed_rollback),
+            ("POST", "/runs/cancel", bulk.clone(), W("lgs_run"), 500, failed),
+            ("POST", "/runs/cancel", bulk.clone(), W("lgs_thread"), 500, failed),
+            ("POST", "/runs/cancel", bulk.clone(), R("lgs_thread"), 500, lookup),
+            ("POST", "/runs/cancel?action=rollback", bulk.clone(), W("lgs_run"), 500, failed_rollback),
+            ("POST", "/runs/cancel", json!({"status": "pending"}), W("lgs_run"), 500, failed),
+            ("POST", "/runs/cancel", json!({"status": "all"}), W("lgs_thread"), 500, failed),
+            ("POST", "/runs/cancel", json!({"status": "pending"}), R("lgs_thread"), 500, lookup),
+            ("POST", "/runs/cancel", json!({"thread_id": "<idle_thread>"}), W("lgs_run"), 422, r#"{"detail":"{\"thread_id\":\"<idle_thread>\"} is not valid under any of the schemas listed in the 'oneOf' keyword\n\nFailed validating \"oneOf\" in schema\n\nOn instance:\n    {\"thread_id\":\"<idle_thread>\"}"}"#),
         ],
     )
     .await;
@@ -336,6 +568,139 @@ async fn only_version_operations_touch_assistant_versions() {
         ],
     )
     .await;
+}
+
+/// The thread table failing answers upstream's error for the read that hits it. Upstream reads a
+/// new thread before writing it, and a run's assistant before its thread, so an unknown
+/// assistant is still 404. Its cron search joins thread.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_thread_read_answers_upstreams_error_for_that_read() {
+    let Some(s) = Stack::new().await else { return };
+    let t = R("lgs_thread");
+    let run = json!({"assistant_id": "plain", "input": {"inp": "x"}});
+    let get_thread = r#"{"detail":"failed to get thread <thread> from database"}"#;
+    let get_new_thread = r#"{"detail":"failed to get thread <id> from database"}"#;
+    let get_assistant = r#"{"detail":"failed to get assistant <id> from database"}"#;
+    check(
+        &s,
+        &[
+            (
+                "POST",
+                "/threads",
+                json!({"metadata": {"k": 1}}),
+                t,
+                500,
+                get_new_thread,
+            ),
+            (
+                "POST",
+                "/threads",
+                json!({"thread_id": "8d2b5f3e-6f0a-4a43-9d77-6a1f0f3c2b11"}),
+                t,
+                500,
+                get_new_thread,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/runs",
+                run.clone(),
+                t,
+                500,
+                get_thread,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/runs/wait",
+                run.clone(),
+                t,
+                500,
+                get_thread,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/runs/stream",
+                run.clone(),
+                t,
+                500,
+                get_thread,
+            ),
+            (
+                "POST",
+                "/threads/<idle_thread>/runs",
+                json!({"assistant_id": "plain", "input": {}, "multitask_strategy": "reject"}),
+                t,
+                500,
+                r#"{"detail":"failed to get thread <idle_thread> from database"}"#,
+            ),
+            (
+                "POST",
+                "/threads/2f1c9a7e-4b3d-4c1e-8f2a-9d0b7e6c5a43/runs",
+                json!({"assistant_id": "plain", "input": {}, "if_not_exists": "create"}),
+                t,
+                500,
+                get_new_thread,
+            ),
+            (
+                "POST",
+                "/threads/<thread>/runs",
+                json!({"assistant_id": "6c0e1f2a-3b4c-4d5e-8f60-718293a4b5c6", "input": {}}),
+                t,
+                404,
+                r#"{"detail":"assistant <id> not found"}"#,
+            ),
+            ("POST", "/runs", run.clone(), t, 500, get_new_thread),
+            ("POST", "/runs/wait", run.clone(), t, 500, get_new_thread),
+            (
+                "POST",
+                "/runs/crons/search",
+                json!({"thread_id": "<thread>"}),
+                t,
+                500,
+                r#"{"detail":"failed to search crons from database"}"#,
+            ),
+            (
+                "POST",
+                "/runs/crons/search",
+                json!({}),
+                t,
+                500,
+                r#"{"detail":"failed to search crons from database"}"#,
+            ),
+            (
+                "POST",
+                "/runs/crons/count",
+                json!({"thread_id": "<thread>"}),
+                t,
+                500,
+                r#"{"detail":"failed to count crons from database"}"#,
+            ),
+            (
+                "POST",
+                "/runs/crons/count",
+                json!({}),
+                t,
+                500,
+                r#"{"detail":"failed to count crons from database"}"#,
+            ),
+        ],
+    )
+    .await;
+    let f = Fx::new(&s).await;
+    for path in [
+        format!("/threads/{}/runs", f.id("<thread>")),
+        "/runs".to_string(),
+    ] {
+        s.break_table(t).await;
+        s.break_table(R("lgs_assistant")).await;
+        let (st, b) = s.call("POST", &path, Some(run.clone())).await;
+        s.mend_table(R("lgs_assistant")).await;
+        s.mend_table(t).await;
+        assert_eq!(
+            (st.as_u16(), f.roles(&b)),
+            (500, get_assistant.to_string()),
+            "POST {path}"
+        );
+    }
 }
 
 /// Deleting an assistant cancels its in-flight runs, found as upstream finds them: the runs of the

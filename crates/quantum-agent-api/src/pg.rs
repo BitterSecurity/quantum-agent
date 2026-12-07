@@ -84,6 +84,16 @@ const META_MIGRATIONS: &[&str] = &[
     // move kwargs.checkpoint_id into kwargs.config.configurable, where upstream keeps it
     "UPDATE lgs_run SET data = jsonb_set(data #- '{kwargs,checkpoint_id}', '{kwargs,config,configurable,checkpoint_id}', data #> '{kwargs,checkpoint_id}')
         WHERE data #> '{kwargs,checkpoint_id}' IS NOT NULL AND jsonb_typeof(data #> '{kwargs,config,configurable}') = 'object'",
+    // upstream's `cron_assistant_id_fkey` and `cron_thread_id_fkey` (ON DELETE CASCADE): fill the
+    // new columns from `data`, drop crons whose assistant or thread is already gone, then add the
+    // keys
+    "ALTER TABLE lgs_cron ADD COLUMN IF NOT EXISTS assistant_id TEXT, ADD COLUMN IF NOT EXISTS thread_id TEXT",
+    "UPDATE lgs_cron SET assistant_id = data->>'assistant_id', thread_id = data->>'thread_id'",
+    "DELETE FROM lgs_cron c WHERE NOT EXISTS (SELECT 1 FROM lgs_assistant a WHERE a.assistant_id = c.assistant_id)
+        OR (c.thread_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lgs_thread t WHERE t.thread_id = c.thread_id))",
+    "ALTER TABLE lgs_cron
+        ADD CONSTRAINT lgs_cron_assistant_id_fkey FOREIGN KEY (assistant_id) REFERENCES lgs_assistant (assistant_id) ON DELETE CASCADE,
+        ADD CONSTRAINT lgs_cron_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES lgs_thread (thread_id) ON DELETE CASCADE",
 ];
 
 /// SQL for a custom-auth filter over `<col>` (a record's metadata), appending parameters
@@ -832,6 +842,16 @@ impl PgMeta {
         Ok(acquire(&self.pool).await?)
     }
 
+    /// The error upstream answers for a failed thread write. Upstream reads the thread before
+    /// writing it, so when the table is unreadable its error names that read. A lost connection
+    /// fails both the same way, so the write's own error stands.
+    async fn thread_write_failed(&self, id: &str, e: DbError) -> DbError {
+        if e.transient {
+            return e;
+        }
+        self.thread_get(id).await.err().unwrap_or(e)
+    }
+
     /// The records pool as the checkpointer's connections ([`PgSaver::on_pool`]): upstream's
     /// server runs its checkpointer on the one pool its records use.
     ///
@@ -1201,8 +1221,49 @@ const RUN_PUT_OWNED: &str = "INSERT INTO lgs_run (run_id, thread_id, status, dat
 const RUN_INSERT_NEW: &str = "INSERT INTO lgs_run (run_id, thread_id, status, data, owner, lease_until)
      VALUES ($1, $2, $3, $4::text::jsonb, $5, CASE WHEN $6::float8 IS NULL THEN NULL ELSE now() + make_interval(secs => $6::float8) END)
      ON CONFLICT (run_id) DO NOTHING";
-const CRON_UPSERT: &str =
-    "INSERT INTO lgs_cron (cron_id, data) VALUES ($1, $2::text::jsonb) ON CONFLICT (cron_id) DO UPDATE SET data = EXCLUDED.data, doc = NULL";
+const CRON_UPSERT: &str = "INSERT INTO lgs_cron (cron_id, data, assistant_id, thread_id) VALUES ($1, $2::text::jsonb, $3, $4)
+     ON CONFLICT (cron_id) DO UPDATE SET data = EXCLUDED.data, doc = NULL";
+
+/// Upstream's cancel of pending runs, one statement: `$1` the temporary runs (deleted), `$2` the
+/// others (interrupted; deleted on rollback), each only while pending; the threads of the runs
+/// stopped get their status back (`meta::refreshed_status`; the runs of this statement still
+/// read as pending in its subqueries). `$3` the time.
+macro_rules! stop_pending {
+    ($rest:literal) => {
+        concat!(
+            "WITH stateless_deleted AS (DELETE FROM lgs_run WHERE run_id = ANY($1) AND status = 'pending' RETURNING run_id, thread_id), ",
+            $rest,
+            ", stopped AS (SELECT run_id, thread_id FROM stateless_deleted UNION ALL SELECT run_id, thread_id FROM rest),
+             refreshed_threads AS (
+                UPDATE lgs_thread t SET data = t.data || jsonb_build_object('status', CASE
+                    WHEN EXISTS (SELECT 1 FROM lgs_run r WHERE r.thread_id = t.thread_id AND r.status IN ('pending', 'running')
+                                 AND r.run_id NOT IN (SELECT run_id FROM stopped)) THEN 'busy'
+                    WHEN COALESCE(t.data->'error', 'null'::jsonb) <> 'null'::jsonb THEN 'error'
+                    WHEN t.data->'has_next' = 'true'::jsonb THEN 'interrupted'
+                    WHEN t.data->'has_next' = 'false'::jsonb THEN 'idle'
+                    WHEN t.data->>'status' = 'busy' THEN 'idle'
+                    ELSE t.data->>'status' END, 'updated_at', $3::text), doc = NULL
+                WHERE t.thread_id IN (SELECT thread_id FROM stopped))
+             SELECT run_id FROM stopped"
+        )
+    };
+}
+/// `$4` the reason, `$5` the action.
+const STOP_PENDING_INTERRUPT: &str = stop_pending!(
+    "rest AS (UPDATE lgs_run SET status = 'interrupted', doc = NULL, data = data || jsonb_build_object(
+        'status', 'interrupted', 'cancel_reason', $4::text, 'cancel_action', $5::text, 'updated_at', $3::text)
+     WHERE run_id = ANY($2) AND status = 'pending' RETURNING run_id, thread_id)"
+);
+const STOP_PENDING_ROLLBACK: &str = stop_pending!(
+    "rest AS (DELETE FROM lgs_run WHERE run_id = ANY($2) AND status = 'pending' RETURNING run_id, thread_id)"
+);
+/// Upstream's cancel of running runs: `$1` the runs, `$2` the action, `$3` the reason, `$4` the
+/// time. An interrupt keeps a recorded action other than its own, and a recorded reason.
+const MARK_INTERRUPT: &str = "UPDATE lgs_run SET doc = NULL, data = data || jsonb_build_object('cancel_action', $2::text,
+        'cancel_reason', CASE WHEN data->>'cancel_action' IS NULL THEN to_jsonb($3::text) ELSE data->'cancel_reason' END, 'updated_at', $4::text)
+     WHERE run_id = ANY($1) AND status = 'running' AND (data->>'cancel_action' IS NULL OR data->>'cancel_action' = $2) RETURNING run_id";
+const MARK_ROLLBACK: &str = "UPDATE lgs_run SET doc = NULL, data = data || jsonb_build_object('cancel_action', $2::text, 'cancel_reason', $3::text, 'updated_at', $4::text)
+     WHERE run_id = ANY($1) AND status = 'running' RETURNING run_id";
 
 #[async_trait]
 impl MetaStore for PgMeta {
@@ -1224,17 +1285,39 @@ impl MetaStore for PgMeta {
         self.get(ASSISTANT_GET, id).await.during(|| format!("failed to get assistant {id} from database"))
     }
 
-    async fn assistant_and_thread(&self, assistant_id: &str, thread_id: &str) -> DbResult<(Option<Assistant>, Option<Thread>)> {
-        let sql = format!("SELECT ({ASSISTANT_GET}), (SELECT {} FROM lgs_thread WHERE thread_id = $2)", thread_rec!());
-        let row = retrying!("get", async {
-            let c = self.acquire().await?;
-            let st = c.prepare_cached(&sql).await?;
-            Ok::<_, DbError>(c.query_one(&st, &[&assistant_id, &thread_id]).await?)
+    async fn assistant_and_thread(
+        &self,
+        assistant_id: &str,
+        thread_id: &str,
+    ) -> DbResult<(Option<Assistant>, Option<Thread>)> {
+        let sql = format!(
+            "SELECT ({ASSISTANT_GET}), (SELECT {} FROM lgs_thread WHERE thread_id = $2)",
+            thread_rec!()
+        );
+        let row = retrying!(
+            "get",
+            async {
+                let c = self.acquire().await?;
+                let st = c.prepare_cached(&sql).await?;
+                Ok::<_, DbError>(c.query_one(&st, &[&assistant_id, &thread_id]).await?)
+            }
+            .await
+        );
+        match row {
+            Ok(row) => Ok((
+                row.get::<_, Option<Value>>(0).and_then(from_json),
+                row.get::<_, Option<Value>>(1).and_then(from_json),
+            )),
+            Err(e) if e.transient => {
+                Err(e.during(|| format!("failed to get assistant {assistant_id} from database")))
+            }
+            Err(_) => {
+                let Some(a) = self.assistant_get(assistant_id).await? else {
+                    return Ok((None, None));
+                };
+                Ok((Some(a), self.thread_get(thread_id).await?))
+            }
         }
-        .await)
-        // The reference reads the assistant first, then the thread.
-        .during(|| format!("failed to get assistant {assistant_id} from database"))?;
-        Ok((row.get::<_, Option<Value>>(0).and_then(from_json), row.get::<_, Option<Value>>(1).and_then(from_json)))
     }
 
     async fn assistant_create(&self, a: Assistant, versions: Vec<AssistantVersion>) -> DbResult<()> {
@@ -1281,13 +1364,22 @@ impl MetaStore for PgMeta {
 
     async fn thread_put(&self, t: Thread) -> DbResult<()> {
         let (data, vals) = thread_parts(&t);
-        self.exec(THREAD_UPSERT, &[&t.thread_id, &data, &vals]).await.map(drop)
+        match self
+            .exec(THREAD_UPSERT, &[&t.thread_id, &data, &vals])
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(e) => Err(self.thread_write_failed(&t.thread_id, e).await),
+        }
     }
 
     async fn thread_insert_new(&self, t: Thread) -> DbResult<bool> {
         let sql = "INSERT INTO lgs_thread (thread_id, data, vals) VALUES ($1, $2::text::jsonb, $3::text::jsonb) ON CONFLICT (thread_id) DO NOTHING";
         let (data, vals) = thread_parts(&t);
-        Ok(self.exec(sql, &[&t.thread_id, &data, &vals]).await? == 1)
+        match self.exec(sql, &[&t.thread_id, &data, &vals]).await {
+            Ok(n) => Ok(n == 1),
+            Err(e) => Err(self.thread_write_failed(&t.thread_id, e).await),
+        }
     }
 
     async fn thread_modify(&self, id: &str, f: Modify<'_, Thread>) -> DbResult<Option<Thread>> {
@@ -1416,6 +1508,16 @@ impl MetaStore for PgMeta {
         Ok(true)
     }
 
+    async fn latest_run_graph_id(&self, thread_id: &str) -> DbResult<Option<String>> {
+        // run ids are lower-case UUIDs: in byte order, as upstream orders its `uuid` column
+        let sql = "SELECT data->'kwargs'->'config'->'configurable'->>'graph_id' FROM lgs_run WHERE thread_id = $1 ORDER BY run_id COLLATE \"C\" DESC LIMIT 1";
+        let row = self
+            .row_opt(sql, &[&thread_id])
+            .await
+            .during(|| "failed to get graph_id".into())?;
+        Ok(row.and_then(|r| r.get::<_, Option<String>>(0)))
+    }
+
     async fn run_list_active(&self) -> DbResult<Vec<Run>> {
         self.list("SELECT COALESCE(doc, data::json) FROM lgs_run WHERE status IN ('pending', 'running') ORDER BY seq", &[]).await
     }
@@ -1434,13 +1536,55 @@ impl MetaStore for PgMeta {
     }
 
     async fn cron_put(&self, c: Cron) -> DbResult<()> {
-        self.exec(CRON_UPSERT, &[&c.cron_id, &dumps(&c)]).await.map(drop)
+        self.exec(
+            CRON_UPSERT,
+            &[&c.cron_id, &dumps(&c), &c.assistant_id, &c.thread_id],
+        )
+        .await
+        .map(drop)
+    }
+
+    async fn cron_insert(&self, c: Cron) -> DbResult<bool> {
+        let sql = "INSERT INTO lgs_cron (cron_id, data, assistant_id, thread_id) VALUES ($1, $2::text::jsonb, $3, $4)";
+        let data = dumps(&c);
+        retrying!(
+            "cron_insert",
+            async {
+                let conn = self.acquire().await?;
+                let st = conn.prepare_cached(sql).await?;
+                match conn
+                    .execute(&st, &[&c.cron_id, &data, &c.assistant_id, &c.thread_id])
+                    .await
+                {
+                    Ok(_) => Ok(true),
+                    Err(e)
+                        if e.code()
+                            == Some(&tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION) =>
+                    {
+                        Ok(false)
+                    }
+                    Err(e) => Err(DbError::from(e)),
+                }
+            }
+            .await
+        )
     }
 
     async fn cron_modify(&self, id: &str, f: Modify<'_, Cron>) -> DbResult<Option<Cron>> {
-        self.modify("SELECT COALESCE(doc, data::json) FROM lgs_cron WHERE cron_id = $1 FOR UPDATE", id, f, |tx, c: &Cron| {
-            Box::pin(async move { tx.execute(&tx.prepare_cached(CRON_UPSERT).await?, &[&c.cron_id, &dumps(c)]).await })
-        })
+        self.modify(
+            "SELECT COALESCE(doc, data::json) FROM lgs_cron WHERE cron_id = $1 FOR UPDATE",
+            id,
+            f,
+            |tx, c: &Cron| {
+                Box::pin(async move {
+                    tx.execute(
+                        &tx.prepare_cached(CRON_UPSERT).await?,
+                        &[&c.cron_id, &dumps(c), &c.assistant_id, &c.thread_id],
+                    )
+                    .await
+                })
+            },
+        )
         .await
     }
 
@@ -1450,6 +1594,12 @@ impl MetaStore for PgMeta {
 
     async fn cron_list(&self) -> DbResult<Vec<Cron>> {
         self.list("SELECT COALESCE(doc, data::json) FROM lgs_cron ORDER BY seq", &[]).await
+    }
+
+    async fn cron_search_list(&self) -> DbResult<Vec<Cron>> {
+        // No thread column is read, so Postgres removes the join from the plan; the statement
+        // still fails when the thread table does, as upstream's search.
+        self.list("SELECT COALESCE(c.doc, c.data::json) FROM lgs_cron c LEFT JOIN lgs_thread t USING (thread_id) ORDER BY c.seq", &[]).await
     }
 
     /// As upstream's Postgres runtime: one statement, no count, more matches assumed when the
@@ -1490,6 +1640,80 @@ impl MetaStore for PgMeta {
 
     async fn threads_of_assistant(&self, assistant_id: &str) -> DbResult<Vec<Thread>> {
         self.list(concat!("SELECT ", thread_rec!(), " FROM lgs_thread WHERE data->'metadata'->>'assistant_id' = $1 ORDER BY seq"), &[&assistant_id]).await
+    }
+
+    async fn runs_to_cancel(
+        &self,
+        thread_id: Option<&str>,
+        run_ids: Option<&[String]>,
+        statuses: &[RunStatus],
+    ) -> DbResult<Vec<Run>> {
+        match thread_id {
+            Some(t) => {
+                let ids: Option<Vec<String>> = run_ids.map(<[String]>::to_vec);
+                self.list(
+                    "SELECT COALESCE(r.doc, r.data::json) FROM lgs_run r JOIN lgs_thread t ON t.thread_id = r.thread_id
+                     WHERE r.thread_id = $1 AND ($2::text[] IS NULL OR r.run_id = ANY($2)) ORDER BY r.seq",
+                    &[&t, &ids],
+                )
+                .await
+            }
+            None => {
+                let st: Vec<&str> = statuses.iter().map(|s| s.as_str()).collect();
+                self.list(
+                    "SELECT COALESCE(r.doc, r.data::json) FROM lgs_run r JOIN lgs_thread t ON t.thread_id = r.thread_id WHERE r.status = ANY($1) ORDER BY r.seq",
+                    &[&st],
+                )
+                .await
+            }
+        }
+    }
+
+    async fn runs_stop_pending(
+        &self,
+        runs: &[&Run],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        let rollback = action == "rollback";
+        let (temp, rest): (Vec<&Run>, Vec<&Run>) = runs.iter().partition(|r| r.is_temporary());
+        let temp: Vec<&str> = temp.iter().map(|r| r.run_id.as_str()).collect();
+        let rest: Vec<&str> = rest.iter().map(|r| r.run_id.as_str()).collect();
+        let mut threads: Vec<&str> = runs.iter().map(|r| r.thread_id.as_str()).collect();
+        threads.sort_unstable();
+        threads.dedup();
+        let t = crate::model::now();
+        retrying!("runs_stop_pending", async {
+            let mut c = self.acquire().await?;
+            let tx = c.transaction().await?;
+            // the threads' rows first, in one order: a claim locks its thread, then the run
+            tx.query(&tx.prepare_cached("SELECT 1 FROM lgs_thread WHERE thread_id = ANY($1) ORDER BY thread_id FOR UPDATE").await?, &[&threads]).await?;
+            let rows = if rollback {
+                tx.query(&tx.prepare_cached(STOP_PENDING_ROLLBACK).await?, &[&temp, &rest, &t]).await?
+            } else {
+                tx.query(&tx.prepare_cached(STOP_PENDING_INTERRUPT).await?, &[&temp, &rest, &t, &reason, &action]).await?
+            };
+            tx.commit().await?;
+            Ok::<_, DbError>(rows.iter().map(|r| r.get::<_, String>(0)).collect())
+        }
+        .await)
+    }
+
+    async fn runs_mark_cancel(
+        &self,
+        run_ids: &[String],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        let sql = if action == "rollback" {
+            MARK_ROLLBACK
+        } else {
+            MARK_INTERRUPT
+        };
+        let rows = self
+            .rows(sql, &[&run_ids, &action, &reason, &crate::model::now()])
+            .await?;
+        Ok(rows.iter().map(|r| r.get::<_, String>(0)).collect())
     }
 
     async fn cron_claim(&self, id: &str, due: &str, next: &str) -> DbResult<bool> {
@@ -1910,6 +2134,29 @@ mod queue_tests {
         let id = crate::model::new_id();
         m.thread_put(Thread::new(id.clone(), Map::new())).await.unwrap();
         id
+    }
+
+    /// The cron scheduler reads the crons without their threads (upstream's scheduler reads
+    /// `cron` alone), so it keeps firing them while the thread table fails; only the search
+    /// reads them beside their threads.
+    #[tokio::test]
+    async fn the_cron_scheduler_list_does_not_read_the_threads() {
+        let Some(db) = Db::new().await else {
+            return eprintln!("LG_PG_URI not set: skipped");
+        };
+        let m = PgMeta::connect(&db.uri, 8).await.unwrap();
+        let (c, conn) = tokio_postgres::connect(&db.database, tokio_postgres::NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        c.batch_execute(&format!(
+            "ALTER TABLE {}.lgs_thread RENAME TO lgs_thread__errd",
+            db.schema
+        ))
+        .await
+        .unwrap();
+        assert!(m.cron_list().await.is_ok());
+        assert!(m.cron_search_list().await.is_err());
     }
 
     #[tokio::test]

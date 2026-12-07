@@ -1549,7 +1549,17 @@ impl Manager {
         let strategy = params.get("multitaskStrategy").and_then(Value::as_str).filter(|s| MULTITASK_STRATEGIES.contains(s)).unwrap_or("enqueue");
         body.insert("multitask_strategy".into(), json!(strategy));
         let req = RunRequest::from(body, self.who.clone(), self.headers.clone());
-        create_run(&self.app, Some(&self.thread_id), req).await.map(|c| c.run).map_err(|e| ("unknown_error", e.detail))
+        create_run(&self.app, Some(&self.thread_id), req)
+            .await
+            .map(|c| c.run)
+            .map_err(|error| {
+                let detail = if error.plain {
+                    error.detail
+                } else {
+                    format!("{}: {}", error.status.as_u16(), error.detail)
+                };
+                ("unknown_error", detail)
+            })
     }
 
     /// `_has_pending_interrupts`.
@@ -1673,10 +1683,6 @@ fn detail(status: StatusCode, msg: impl Into<String>) -> Response {
     json_response(status, json!({"detail": msg.into()}))
 }
 
-fn valid_uuid(id: &str) -> bool {
-    uuid::Uuid::parse_str(id).is_ok()
-}
-
 fn sse_event_frame(ev: &Value) -> Bytes {
     let method = ev.get("method").and_then(Value::as_str).unwrap_or("event").replace(['\r', '\n'], "");
     let data = crate::jsonfmt::dumps(ev);
@@ -1690,9 +1696,9 @@ fn sse_event_frame(ev: &Value) -> Bytes {
 /// body's filter, replayed from the thread's first retained event (`since` drops what the
 /// client has); a thread the caller may not read is 404 before the stream starts.
 async fn thread_events(State(app): State<App>, who: ReqAuth, Path(thread_id): Path<String>, headers: HeaderMap, body: Bytes) -> Response {
-    if !valid_uuid(&thread_id) {
+    let Ok(thread_id) = crate::api::validate_uuid(&thread_id, "thread") else {
         return detail(StatusCode::UNPROCESSABLE_ENTITY, "Invalid thread ID: must be a UUID");
-    }
+    };
     let Ok(body) = serde_json::from_slice::<Value>(&body) else {
         return detail(StatusCode::BAD_REQUEST, "Invalid JSON body");
     };
@@ -1798,6 +1804,7 @@ async fn thread_command(State(app): State<App>, who: ReqAuth, Path(thread_id): P
         );
     }
     let hdrs = app.http_cfg.configurable_headers(&headers);
+    let thread_id = crate::api::canonical_uuid(&thread_id).unwrap_or(thread_id);
     let mut mgr = Manager::new(app, who, hdrs, thread_id, true);
     let resp = mgr.handle_command(&payload).await;
     json_response(StatusCode::OK, resp)
@@ -1832,10 +1839,10 @@ async fn close_for_access(socket: &mut WebSocket, status: StatusCode) {
 /// events out. A thread not created yet (404) waits for a `run.start`; another command first
 /// closes with 4404.
 async fn ws_session(mut socket: WebSocket, app: App, who: ReqAuth, headers: Map<String, Value>, thread_id: String) {
-    if !valid_uuid(&thread_id) {
+    let Some(thread_id) = crate::api::canonical_uuid(&thread_id) else {
         close_for_access(&mut socket, StatusCode::UNPROCESSABLE_ENTITY).await;
         return;
-    }
+    };
     let mut awaiting = false;
     match crate::api::threads::authorized_thread(&app, &who, &thread_id, "read", json!({})).await {
         Ok(_) => {}

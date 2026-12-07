@@ -13,7 +13,9 @@ use indexmap::IndexMap;
 
 use serde_json::{Map, Value};
 
-use crate::model::{Assistant, AssistantVersion, Cron, Run, Thread, contains};
+use crate::model::{
+    Assistant, AssistantVersion, Cron, Run, RunStatus, Thread, ThreadStatus, contains,
+};
 
 /// A connection pool's gauges (`/metrics`, the reference's `lg_api_pg_pool_*`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -263,7 +265,7 @@ pub trait MetaStore: Send + Sync {
     async fn assistant_versions(&self, id: &str, visible: Visible<'_, Assistant>) -> DbResult<Option<Vec<AssistantVersion>>>;
     /// Make one of an assistant's versions its current one ([`Assistant::set_latest`]).
     async fn assistant_set_latest(&self, id: &str, version: i64, visible: Visible<'_, Assistant>) -> DbResult<SetLatest>;
-    /// Delete an assistant with its versions.
+    /// Delete an assistant with its versions, and its crons.
     async fn assistant_delete(&self, id: &str) -> DbResult<bool>;
     /// Every assistant's record in insertion order.
     async fn assistant_list(&self) -> DbResult<Vec<Assistant>>;
@@ -285,6 +287,7 @@ pub trait MetaStore: Send + Sync {
     }
     /// Apply `f` to the stored thread; the updated record, or `None` if it does not exist.
     async fn thread_modify(&self, id: &str, f: Modify<'_, Thread>) -> DbResult<Option<Thread>>;
+    /// Also deletes its crons.
     async fn thread_delete(&self, id: &str) -> DbResult<bool>;
     /// Store `t`, a new copy of thread `source`, and copy `source`'s checkpoints to it, in one
     /// transaction as upstream's Postgres runtime does, when this store also holds `saver`'s
@@ -330,6 +333,10 @@ pub trait MetaStore: Send + Sync {
         }
         Ok(Some(self.run_list(thread_id).await?))
     }
+    /// The graph of the thread's latest run (the greatest run id, as upstream's `GetGraphID`).
+    async fn latest_run_graph_id(&self, thread_id: &str) -> DbResult<Option<String>> {
+        Ok(latest_run_graph_id(&self.run_list(thread_id).await?).map(String::from))
+    }
     /// Runs still pending or running (recovery after a restart).
     async fn run_list_active(&self) -> DbResult<Vec<Run>>;
     /// An assistant's runs still pending or running, on threads that exist (as the reference
@@ -340,10 +347,29 @@ pub trait MetaStore: Send + Sync {
 
     async fn cron_get(&self, id: &str) -> DbResult<Option<Cron>>;
     async fn cron_put(&self, c: Cron) -> DbResult<()>;
+    /// Store a new cron if its assistant, and its thread if it has one, exist: `false` (nothing
+    /// stored) when one does not.
+    async fn cron_insert(&self, c: Cron) -> DbResult<bool> {
+        if self.assistant_get(&c.assistant_id).await?.is_none() {
+            return Ok(false);
+        }
+        if let Some(t) = &c.thread_id
+            && self.thread_get(t).await?.is_none()
+        {
+            return Ok(false);
+        }
+        self.cron_put(c).await?;
+        Ok(true)
+    }
     async fn cron_modify(&self, id: &str, f: Modify<'_, Cron>) -> DbResult<Option<Cron>>;
     async fn cron_delete(&self, id: &str) -> DbResult<bool>;
     /// Every cron in insertion order.
     async fn cron_list(&self) -> DbResult<Vec<Cron>>;
+    /// [`cron_list`](MetaStore::cron_list) as upstream's cron search reads it, beside the crons'
+    /// threads (one statement on Postgres, which fails with the thread table).
+    async fn cron_search_list(&self) -> DbResult<Vec<Cron>> {
+        self.cron_list().await
+    }
 
     /// One page of matching threads in order, and whether more match after it.
     async fn thread_search(&self, q: &ThreadQuery) -> DbResult<(Vec<Thread>, bool)> {
@@ -528,6 +554,109 @@ pub trait MetaStore: Send + Sync {
         Ok(out)
     }
 
+    /// The runs a cancel names, as upstream's `Runs.cancel` reads them (`run JOIN thread`: only
+    /// runs whose thread exists): `run_ids` of `thread_id` (all of its runs without ids), or
+    /// without a thread every run with one of `statuses`.
+    async fn runs_to_cancel(
+        &self,
+        thread_id: Option<&str>,
+        run_ids: Option<&[String]>,
+        statuses: &[RunStatus],
+    ) -> DbResult<Vec<Run>> {
+        let runs = match thread_id {
+            Some(t) if self.thread_get(t).await?.is_none() => Vec::new(),
+            Some(t) => self.run_list(t).await?,
+            None => self
+                .run_list_active()
+                .await?
+                .into_iter()
+                .filter(|r| statuses.contains(&r.status))
+                .collect(),
+        };
+        Ok(runs
+            .into_iter()
+            .filter(|r| run_ids.is_none_or(|ids| ids.contains(&r.run_id)))
+            .collect())
+    }
+
+    /// Stop pending runs as upstream's cancel does in its request: each only while still
+    /// pending, a temporary run (`kwargs.temporary`) deleted, the others interrupted with the
+    /// cancel's `action` and `reason` (`rollback`: deleted); then the threads of the runs stopped
+    /// get their status back ([`refreshed_status`]). The ids of the runs stopped. Shared backends
+    /// do it in one statement, the threads' rows locked first (as a claim locks them).
+    async fn runs_stop_pending(
+        &self,
+        runs: &[&Run],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        let t = crate::model::now();
+        let mut stopped: Vec<&Run> = Vec::new();
+        for r in runs {
+            if action == "rollback" || r.is_temporary() {
+                if self
+                    .run_get(&r.run_id)
+                    .await?
+                    .is_some_and(|cur| cur.status == RunStatus::Pending)
+                    && self.run_delete(&r.run_id).await?
+                {
+                    stopped.push(r);
+                }
+                continue;
+            }
+            let mut hit = false;
+            self.run_modify(&r.run_id, &mut |cur: &mut Run| {
+                if cur.status == RunStatus::Pending {
+                    cur.status = RunStatus::Interrupted;
+                    cur.cancel_reason = Some(reason.to_string());
+                    cur.cancel_action = Some(action.to_string());
+                    cur.updated_at = t.clone();
+                    hit = true;
+                }
+            })
+            .await?;
+            if hit {
+                stopped.push(r);
+            }
+        }
+        refresh_threads(self, &stopped, &t).await?;
+        Ok(stopped.into_iter().map(|r| r.run_id.clone()).collect())
+    }
+
+    /// Mark running runs with a cancel for whoever executes them, as upstream's cancel does in
+    /// its request: `interrupt` only where no other action is recorded (a recorded reason
+    /// stays), `rollback` over any. The ids marked.
+    async fn runs_mark_cancel(
+        &self,
+        run_ids: &[String],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        let t = crate::model::now();
+        let mut marked = Vec::new();
+        for id in run_ids {
+            let mut hit = false;
+            self.run_modify(id, &mut |r: &mut Run| {
+                if r.status == RunStatus::Running
+                    && (action == "rollback"
+                        || r.cancel_action.as_deref().is_none_or(|a| a == action))
+                {
+                    if action == "rollback" || r.cancel_action.is_none() {
+                        r.cancel_reason = Some(reason.to_string());
+                    }
+                    r.cancel_action = Some(action.to_string());
+                    r.updated_at = t.clone();
+                    hit = true;
+                }
+            })
+            .await?;
+            if hit {
+                marked.push(id.clone());
+            }
+        }
+        Ok(marked)
+    }
+
     /// Move a due cron's `next_run_date` from `due` to `next` if no one else did (several
     /// server instances share the crons: only the claimer fires it).
     async fn cron_claim(&self, id: &str, due: &str, next: &str) -> DbResult<bool> {
@@ -540,6 +669,48 @@ pub trait MetaStore: Send + Sync {
         })
         .await?;
         Ok(claimed)
+    }
+}
+
+/// The graph of the latest of `runs` (the greatest run id, as upstream orders them).
+pub fn latest_run_graph_id(runs: &[Run]) -> Option<&str> {
+    runs.iter()
+        .max_by(|a, b| a.run_id.cmp(&b.run_id))?
+        .kwargs
+        .pointer("/config/configurable/graph_id")?
+        .as_str()
+}
+
+/// The threads of the runs a cancel stopped get their status back ([`refreshed_status`]).
+async fn refresh_threads<M: MetaStore + ?Sized>(m: &M, stopped: &[&Run], t: &str) -> DbResult<()> {
+    let mut threads: Vec<&str> = stopped.iter().map(|r| r.thread_id.as_str()).collect();
+    threads.sort_unstable();
+    threads.dedup();
+    for tid in threads {
+        let busy = m.run_list(tid).await?.iter().any(|r| r.status.is_active());
+        m.thread_modify(tid, &mut |th: &mut Thread| {
+            th.status = refreshed_status(th, busy);
+            th.updated_at = t.to_string();
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// A thread's status once a cancel stopped its pending runs, as upstream's `refreshed_threads`
+/// sets it; `has_next` is the next steps last recorded (`None` before any).
+pub fn refreshed_status(th: &Thread, other_active: bool) -> ThreadStatus {
+    if other_active {
+        return ThreadStatus::Busy;
+    }
+    if th.error.as_ref().is_some_and(|e| !e.is_null()) {
+        return ThreadStatus::Error;
+    }
+    match th.has_next {
+        Some(true) => ThreadStatus::Interrupted,
+        Some(false) => ThreadStatus::Idle,
+        None if th.status == ThreadStatus::Busy => ThreadStatus::Idle,
+        None => th.status,
     }
 }
 
@@ -677,6 +848,10 @@ impl MetaStore for InMemoryMeta {
     }
 
     async fn assistant_delete(&self, id: &str) -> DbResult<bool> {
+        self.crons
+            .lock()
+            .unwrap()
+            .retain(|_, c| c.assistant_id != id);
         Ok(self.assistants.lock().unwrap().shift_remove(id).is_some())
     }
 
@@ -713,6 +888,10 @@ impl MetaStore for InMemoryMeta {
     }
 
     async fn thread_delete(&self, id: &str) -> DbResult<bool> {
+        self.crons
+            .lock()
+            .unwrap()
+            .retain(|_, c| c.thread_id.as_deref() != Some(id));
         Ok(self.threads.lock().unwrap().shift_remove(id).is_some())
     }
 

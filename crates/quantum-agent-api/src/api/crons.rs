@@ -20,10 +20,19 @@ const CRON_FIELDS: [&str; 14] = [
     "on_run_completed", "enabled", "created_at", "updated_at",
 ];
 
-/// `Crons.put`: validate and store a new cron (`thread_id` for a thread cron).
+/// `Crons.put`: validate and store a new cron (`thread_id` for a thread cron). In upstream's order:
+/// the webhook, the assistant id (a graph or a UUID), the timezone (`create_cron`), then the
+/// custom auth and the schedule; the assistant and the thread are checked by storing the cron.
 async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<String, Value>) -> ApiResult<Response> {
     if app.http_cfg.disable_webhooks {
         b.remove("webhook");
+    } else if let Some(url) = field_str(&b, "webhook").filter(|u| !u.is_empty()) {
+        crate::webhook::validate(url, &app.settings.webhooks).await?;
+    }
+    if let Some(aid) = field_str(&b, "assistant_id").filter(|a| !a.is_empty())
+        && uuid::Uuid::parse_str(&app.assistant_id(aid)).is_err()
+    {
+        return Err(ApiError::not_found(format!("Assistant '{aid}' not found")));
     }
     let tz = field_str(&b, "timezone").map(String::from);
     parse_tz(tz.as_deref()).map_err(ApiError::unprocessable)?;
@@ -44,9 +53,6 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
     if b.get("metadata").is_some_and(Value::is_object) {
         b.insert("metadata".into(), Value::Object(metadata.clone()));
     }
-    if let Some(url) = field_str(&b, "webhook").filter(|u| !u.is_empty()) {
-        crate::webhook::validate(url, &app.settings.webhooks).await?;
-    }
     let schedule = field_str(&b, "schedule").unwrap_or_default().to_string();
     let cron_id = new_id();
     // the stored payload: the request without nulls, its configurable stamped with the cron id
@@ -59,29 +65,26 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
         }
     }
     let next = next_run_date(&schedule, tz.as_deref()).map_err(ApiError::unprocessable)?;
-    let aid_raw = field_str(&b, "assistant_id").unwrap_or_default();
-    let Some(assistant) = app.assistant(aid_raw).await? else {
-        if uuid::Uuid::parse_str(&app.assistant_id(aid_raw)).is_err() {
-            return Err(ApiError::unprocessable(format!("Invalid assistant: '{aid_raw}'")));
-        }
-        return Err(app.worded(ApiError::not_found(format!("Assistant '{aid_raw}' not found")), || MISSING_CRON_TARGET.into()));
+    let Some(aid_raw) = field_str(&b, "assistant_id")
+        .filter(|a| !a.is_empty())
+        .map(String::from)
+    else {
+        return Err(ApiError::unprocessable(
+            "invalid_input: payload must contain assistant_id",
+        ));
     };
-    payload.insert("assistant_id".into(), json!(assistant.assistant_id));
-    if app.auth.is_some() && assistant.metadata.get("created_by").and_then(Value::as_str) != Some("system") {
-        let (af, _) = app.authorize(who, "assistants", "read", json!({"assistant_id": assistant.assistant_id})).await?;
-        if !passes(&assistant.metadata, af.as_ref()) {
-            return Err(app.worded(ApiError::not_found(format!("Assistant '{aid_raw}' not found")), || MISSING_CRON_TARGET.into()));
-        }
-    }
-    if let Some(t) = &thread_id {
-        let (tf, _) = app.authorize(who, "threads", "read", json!({"thread_id": t, "metadata": metadata})).await?;
-        if !app.meta.thread_get(t).await?.is_some_and(|th| passes(&th.metadata, tf.as_ref())) {
-            return Err(app.worded(
-                ApiError::not_found(format!("Thread with ID '{t}' not found. Please verify the ID is correct and the thread hasn't been deleted or expired.")),
-                || MISSING_CRON_TARGET.into(),
-            ));
-        }
-    }
+    let assistant_id = canonical_uuid(app.assistant_id(&aid_raw));
+    let thread_id = thread_id.map(canonical_uuid);
+    payload.insert("assistant_id".into(), json!(assistant_id));
+    referenced_records_visible(
+        app,
+        who,
+        &aid_raw,
+        &assistant_id,
+        thread_id.as_deref(),
+        &metadata,
+    )
+    .await?;
     let on_run_completed = match &thread_id {
         Some(_) => None,
         None => Some(field_str(&b, "on_run_completed").unwrap_or("delete").to_string()),
@@ -89,7 +92,7 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
     let t = now();
     let cron = Cron {
         cron_id,
-        assistant_id: assistant.assistant_id,
+        assistant_id,
         thread_id,
         user_id: who.identity().unwrap_or_default().to_string(),
         end_time: field_str(&b, "end_time").map(|t| stored_time(app, t)),
@@ -103,7 +106,14 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
         created_at: t.clone(),
         updated_at: t,
     };
-    app.meta.cron_put(cron.clone()).await.during(|| format!("failed to insert cron into database: {}", cron.cron_id))?;
+    if !app
+        .meta
+        .cron_insert(cron.clone())
+        .await
+        .during(|| format!("failed to insert cron into database: {}", cron.cron_id))?
+    {
+        return Err(ApiError::not_found("assistant or thread not found"));
+    }
     tracing::info!(cron_id = %cron.cron_id, schedule = %cron.schedule, "cron created");
     Ok(ok(as_answer(app, cron.to_json())))
 }
@@ -125,12 +135,91 @@ fn stored_time(app: &App, t: &str) -> String {
     }
 }
 
+/// Upstream's `uuid` columns accept any spelling of a UUID and store this one (lower case,
+/// hyphenated).
+fn canonical_uuid(id: String) -> String {
+    uuid::Uuid::parse_str(&id)
+        .map(|u| u.to_string())
+        .unwrap_or(id)
+}
+
+/// Where upstream reads a new cron's assistant and thread before storing it: its in-memory runtime
+/// always, its Postgres runtime only to apply a custom-auth filter (`assistants.read` unless the
+/// assistant is a graph's default, `threads.read`); otherwise the cron's foreign keys check they
+/// exist.
+async fn referenced_records_visible(
+    app: &App,
+    who: &ReqAuth,
+    aid_raw: &str,
+    assistant_id: &str,
+    thread_id: Option<&str>,
+    metadata: &Map<String, Value>,
+) -> ApiResult<()> {
+    let in_memory = !app.meta.is_postgres_runtime();
+    let system = app
+        .graphs
+        .ids()
+        .iter()
+        .any(|g| crate::state::default_assistant_id(g) == assistant_id);
+    let afilter = match app.auth.is_some() && !system {
+        true => {
+            app.authorize(
+                who,
+                "assistants",
+                "read",
+                json!({"assistant_id": assistant_id}),
+            )
+            .await?
+            .0
+        }
+        false => None,
+    };
+    if in_memory || afilter.is_some() {
+        let not_found = || {
+            ApiError::not_found(format!(
+                "Assistant '{}' not found",
+                if in_memory { assistant_id } else { aid_raw }
+            ))
+        };
+        let a = app
+            .meta
+            .assistant_get(assistant_id)
+            .await?
+            .ok_or_else(not_found)?;
+        if !passes(&a.metadata, afilter.as_ref()) {
+            return Err(not_found());
+        }
+    }
+    if let Some(t) = thread_id {
+        let (tf, _) = app
+            .authorize(
+                who,
+                "threads",
+                "read",
+                json!({"thread_id": t, "metadata": metadata}),
+            )
+            .await?;
+        if (in_memory || tf.is_some())
+            && !app
+                .meta
+                .thread_get(t)
+                .await?
+                .is_some_and(|th| passes(&th.metadata, tf.as_ref()))
+        {
+            return Err(ApiError::not_found(format!(
+                "Thread with ID '{t}' not found. Please verify the ID is correct and the thread hasn't been deleted or expired."
+            )));
+        }
+    }
+    Ok(())
+}
+
 pub async fn create(State(app): State<App>, who: ReqAuth, body: Bytes) -> ApiResult<Response> {
     put(&app, &who, None, body_valid(&body, "CronCreate")?).await
 }
 
 pub async fn create_for_thread(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    validate_uuid(&id, "thread")?;
+    let id = validate_uuid(&id, "thread")?;
     put(&app, &who, Some(id), body_valid(&body, "ThreadCronCreate")?).await
 }
 
@@ -145,8 +234,6 @@ fn patch_missing(app: &App, id: &str, b: &Map<String, Value>) -> ApiError {
     let quoted = b.contains_key("schedule") || b.contains_key("timezone");
     app.worded(ApiError::not_found(format!("Cron '{id}' not found")), || if quoted { format!("cron '{id}' not found") } else { format!("cron {id} not found") })
 }
-
-const MISSING_CRON_TARGET: &str = "assistant or thread not found";
 
 fn cron_missing(app: &App, id: &str, dev_error: ApiError) -> ApiError {
     app.worded(dev_error, || format!("cron {id} not found"))
@@ -288,7 +375,7 @@ async fn filtered_plain(app: &App, b: &Map<String, Value>) -> ApiResult<Vec<Cron
     let md = field(b, "metadata").filter(|m| m.as_object().is_some_and(|m| !m.is_empty())).cloned();
     Ok(app
         .meta
-        .cron_list()
+        .cron_search_list()
         .await?
         .into_iter()
         .filter(|c| aid.is_none_or(|a| c.assistant_id == a))

@@ -16,7 +16,10 @@ use super::{as_answer, body_valid, body_valid_value, json_with, no_content, ok, 
 use crate::error::{ApiError, ApiResult};
 use crate::meta::{DbError, During};
 use crate::model::{Run, RunStatus};
-use crate::runs::{DISCONNECT_REASON, RunHandle, RunRequest, SseEvent, bulk_cancel_reason, cancel_run, cancel_reason, create_run};
+use crate::runs::{
+    DISCONNECT_REASON, RunHandle, RunRequest, SseEvent, bulk_cancel_reason, cancel_reason,
+    cancel_run, cancel_runs, create_run,
+};
 use crate::state::{App, ReqAuth};
 
 fn run_url(thread_id: &str, run_id: &str) -> String {
@@ -109,16 +112,6 @@ fn sse_response(app: &App, h: &Arc<RunHandle>, from: usize, modes: Vec<String>, 
     r
 }
 
-/// The run's output with the join `Location` headers. A run handed off while waited on (its
-/// attempt failed on a database outage and another instance took it over, or it was
-/// requeued, or drained by this server's shutdown) is followed to where it ends, as upstream's
-/// join waits on the run, not on one attempt.
-async fn joined(app: &App, h: &RunHandle) -> ApiResult<Response> {
-    let out = run_output(app, h).await?;
-    let url = run_url(&h.thread_id, &h.run_id);
-    Ok(json_with(StatusCode::OK, out, &[("location", format!("{url}/join")), ("content-location", url)]))
-}
-
 /// The output of a run created on this instance, wherever it executes (`/wait`, `/join`, A2A,
 /// MCP tools): on the split mode's API instance (it executes no runs, its handle never ends)
 /// from the shared log once a worker finished the run; a run handed off while waited on is
@@ -161,7 +154,12 @@ pub(crate) fn run_request(app: &App, who: &ReqAuth, headers: &HeaderMap, body: &
 
 async fn create_impl(app: &App, thread_id: Option<&str>, req: RunRequest) -> ApiResult<Response> {
     let c = create_run(app, thread_id, req).await?;
-    Ok(json_with(StatusCode::OK, as_answer(app, c.run.to_json()), &[("content-location", run_url(&c.run.thread_id, &c.run.run_id))]))
+    let url = run_url(thread_id.unwrap_or(&c.run.thread_id), &c.run.run_id);
+    Ok(json_with(
+        StatusCode::OK,
+        as_answer(app, c.run.to_json()),
+        &[("content-location", url)],
+    ))
 }
 
 /// The split mode's API instance (`N_JOBS_PER_WORKER=0`, upstream's API pods with
@@ -172,17 +170,21 @@ pub(crate) fn api_only(app: &App) -> Option<Arc<dyn crate::cluster::Cluster>> {
 }
 
 async fn wait_impl(app: &App, thread_id: Option<&str>, req: RunRequest) -> ApiResult<Response> {
+    check_stream_thread(app, thread_id)?;
     let c = create_run(app, thread_id, req).await?;
-    joined(app, &c.handle).await
+    let url = run_url(thread_id.unwrap_or(&c.run.thread_id), &c.run.run_id);
+    Ok(located(run_output(app, &c.handle).await?, &url))
 }
 
 async fn stream_impl(app: &App, thread_id: Option<&str>, req: RunRequest) -> ApiResult<Response> {
+    check_stream_thread(app, thread_id)?;
     let cancel = req.cancel_on_disconnect();
     // an API-only instance follows the run from its notices: subscribed before the run exists,
     // so none of them is missed (as upstream subscribes to the run's channel before creating it)
     let notices = api_only(app).map(|cl| cl.subscribe());
     let c = create_run(app, thread_id, req).await?;
-    let loc = format!("{}/stream", run_url(&c.run.thread_id, &c.run.run_id));
+    let run_path = run_url(thread_id.unwrap_or(&c.run.thread_id), &c.run.run_id);
+    let loc = format!("{run_path}/stream");
     if let (Some(cl), Some(rx)) = (api_only(app), notices) {
         // every event of the new run (the worker has not claimed it yet); ids on a resumable
         // run's, as on a run streamed where it executes
@@ -196,7 +198,22 @@ async fn stream_impl(app: &App, thread_id: Option<&str>, req: RunRequest) -> Api
         }
         return Ok(r);
     }
-    Ok(sse_response(app, &c.handle, 0, Vec::new(), loc, cancel))
+    let mut response = sse_response(app, &c.handle, 0, Vec::new(), loc, cancel);
+    if let Ok(value) = HeaderValue::from_str(&run_path) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_LOCATION, value);
+    }
+    Ok(response)
+}
+
+fn check_stream_thread(app: &App, thread_id: Option<&str>) -> ApiResult<()> {
+    if app.meta.is_postgres_runtime()
+        && thread_id.is_some_and(|id| super::canonical_uuid(id).is_none())
+    {
+        return Err(ApiError::unhandled());
+    }
+    Ok(())
 }
 
 pub async fn create(State(app): State<App>, who: ReqAuth, headers: HeaderMap, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
@@ -236,12 +253,6 @@ pub async fn batch(State(app): State<App>, who: ReqAuth, headers: HeaderMap, bod
     Ok(ok(Value::Array(out)))
 }
 
-/// A run endpoint's missing thread in upstream's Postgres runtime's words (its core's
-/// `Threads.get` beside the run read).
-fn thread_not_found(app: &App, id: &str, in_memory: impl FnOnce() -> ApiError) -> ApiError {
-    if app.meta.is_postgres_runtime() { ApiError::not_found(format!("thread {id} not found")) } else { in_memory() }
-}
-
 async fn run_of(app: &App, thread_id: &str, run_id: &str) -> ApiResult<Option<Run>> {
     Ok(app.meta.run_of_thread(thread_id, run_id).await?)
 }
@@ -259,9 +270,7 @@ async fn authorized_run(app: &App, who: &ReqAuth, thread_id: &str, run_id: &str,
 }
 
 pub async fn list(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> ApiResult<Response> {
-    validate_uuid(&id, "thread")?;
-    // the id as stored, from any spelling upstream's `UUID()` takes
-    let id = uuid::Uuid::parse_str(&id).map_or(id, |u| u.to_string());
+    let id = validate_uuid(&id, "thread")?;
     // upstream's `int(...)` of each; its Postgres runtime's core takes them as unsigned 64-bit
     let int = |k: &str, default: i128| q.get(k).map_or(Ok((default, default.to_string())), |v| py_int(v)).map_err(ApiError::bad_request);
     let (limit, offset) = (int("limit", 10)?, int("offset", 0)?);
@@ -299,6 +308,7 @@ fn run_missing(app: &App, run_id: &str, dev_error: ApiError) -> ApiError {
 }
 
 pub async fn get_one(State(app): State<App>, who: ReqAuth, Path((id, run_id)): Path<(String, String)>) -> ApiResult<Response> {
+    let (id, run_id) = run_path_ids(&id, &run_id)?;
     let r = authorized_run(&app, &who, &id, &run_id, "read", json!({})).await?;
     match r {
         Some(r) => Ok(ok(as_answer(&app, r.to_json()))),
@@ -308,6 +318,7 @@ pub async fn get_one(State(app): State<App>, who: ReqAuth, Path((id, run_id)): P
 }
 
 pub async fn delete(State(app): State<App>, who: ReqAuth, Path((id, run_id)): Path<(String, String)>) -> ApiResult<Response> {
+    let (id, run_id) = run_path_ids(&id, &run_id)?;
     let r = authorized_run(&app, &who, &id, &run_id, "delete", json!({})).await?.ok_or_else(|| run_missing(&app, &run_id, ApiError::not_found_generic()))?;
     if r.status.is_active() {
         cancel_run(&app, &r, "interrupt", "run deleted").await;
@@ -320,6 +331,15 @@ pub async fn delete(State(app): State<App>, who: ReqAuth, Path((id, run_id)): Pa
     Ok(no_content())
 }
 
+/// A run's path ids as upstream's handlers take them: the thread's checked before the run's,
+/// both returned as stored.
+fn run_path_ids(thread_id: &str, run_id: &str) -> ApiResult<(String, String)> {
+    Ok((
+        validate_uuid(thread_id, "thread")?,
+        validate_uuid(run_id, "run")?,
+    ))
+}
+
 fn q_true(q: &HashMap<String, String>, k: &str) -> bool {
     matches!(q.get(k).map(|v| v.to_ascii_lowercase()).as_deref(), Some("1" | "true" | "yes"))
 }
@@ -327,24 +347,92 @@ fn q_true(q: &HashMap<String, String>, k: &str) -> bool {
 pub async fn cancel(
     State(app): State<App>,
     who: ReqAuth,
-    Path((id, run_id)): Path<(String, String)>,
+    Path((raw_id, raw_run_id)): Path<(String, String)>,
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult<Response> {
+    let (id, run_id) = run_path_ids(&raw_id, &raw_run_id)?;
+    // the headers name the run as the request spelled it, as upstream's
+    let url = run_url(&raw_id, &raw_run_id);
     let wait = q_true(&q, "wait");
-    let action = q.get("action").cloned().unwrap_or_else(|| "interrupt".into());
-    let extra = json!({"action": action, "metadata": {"run_ids": [run_id], "status": null}});
-    let Some(r) = authorized_run(&app, &who, &id, &run_id, "update", extra).await.map_err(|e| e.as_failure_of(|| CANCEL_LOOKUP_FAILED.into()))? else {
-        return Err(app.worded(ApiError::not_found("No runs found to cancel."), || "no matching runs to cancel".into()));
-    };
-    if !r.status.is_active() {
-        return Err(app.worded(ApiError::not_found(NOT_CANCELABLE), || "some runs were not found or not cancelable".into()));
+    let action = cancel_action(&q);
+    let extra = json!({"action": q.get("action").map_or("interrupt", String::as_str), "metadata": {"run_ids": [run_id], "status": null}});
+    let lookup_failed = |e: ApiError| e.as_failure_of(|| CANCEL_LOOKUP_FAILED.into());
+    let (filter, _) = app
+        .authorize(&who, "threads", "update", extra)
+        .await
+        .map_err(lookup_failed)?;
+    super::threads::hidden_by_filter(&app, &id, filter.as_ref())
+        .await
+        .map_err(lookup_failed)?;
+    let found = app
+        .meta
+        .runs_to_cancel(Some(&id), Some(std::slice::from_ref(&run_id)), &[])
+        .await
+        .during(|| CANCEL_LOOKUP_FAILED.into())?;
+    let stopped = cancel_found(&app, &found, action, &cancel_reason(action)).await?;
+    if !wait {
+        return Ok(StatusCode::ACCEPTED.into_response());
     }
-    cancel_run(&app, &r, &action, &cancel_reason(&action)).await;
+    // stopped before it started: its stream ends with no event, so the result is `{}` (upstream
+    // follows it with no fallback), or the error of a join of a run that is gone once deleted
+    if let Some(r) = found.iter().find(|r| stopped.contains(&r.run_id)) {
+        let out = if action == "rollback" || r.is_temporary() {
+            json!({"__error__": {"error": "HTTPException", "message": format!("404: Run with ID '{run_id}' not found. Please verify the ID is correct and the run hasn't been deleted or expired.")}})
+        } else {
+            json!({})
+        };
+        return Ok(located(out, &url));
+    }
     // a run held by another instance is followed through the shared log
-    if wait && (app.runs.handle(&run_id).is_some() || app.cluster.is_some()) {
-        return join_any(&app, &id, &run_id).await;
+    if app.runs.handle(&run_id).is_some() || app.cluster.is_some() {
+        return join_any(&app, &id, &run_id, &url).await;
     }
     Ok(StatusCode::ACCEPTED.into_response())
+}
+
+/// The action of a cancel request: `rollback`, else `interrupt` (upstream's mapping).
+fn cancel_action(q: &HashMap<String, String>) -> &'static str {
+    if q.get("action").map(String::as_str) == Some("rollback") {
+        "rollback"
+    } else {
+        "interrupt"
+    }
+}
+
+/// Upstream's `Runs.cancel` on the runs its lookup found: none is 404; the pending and running
+/// ones are cancelled in the request ([`cancel_runs`]), then any other found is 404. The ids
+/// of the runs stopped before they started.
+async fn cancel_found(
+    app: &App,
+    found: &[Run],
+    action: &str,
+    reason: &str,
+) -> ApiResult<Vec<String>> {
+    if found.is_empty() {
+        return Err(
+            app.worded(ApiError::not_found("No runs found to cancel."), || {
+                "no matching runs to cancel".into()
+            }),
+        );
+    }
+    let active: Vec<Run> = found
+        .iter()
+        .filter(|r| r.status.is_active())
+        .cloned()
+        .collect();
+    let stopped = if active.is_empty() {
+        Vec::new()
+    } else {
+        cancel_runs(app, &active, action, reason)
+            .await
+            .during(|| format!("failed to cancel runs (action: {action})"))?
+    };
+    if active.len() < found.len() {
+        return Err(app.worded(ApiError::not_found(NOT_CANCELABLE), || {
+            "some runs were not found or not cancelable".into()
+        }));
+    }
+    Ok(stopped)
 }
 
 const NOT_CANCELABLE: &str = "No matching runs to cancel. Please verify the thread ID and run IDs are correct, and the runs haven't been deleted or completed.";
@@ -375,82 +463,105 @@ pub async fn cancel_many(State(app): State<App>, who: ReqAuth, Query(q): Query<H
     let canonical = |id: &str| uuid::Uuid::parse_str(id).map_or_else(|_| id.to_string(), |u| u.to_string());
     let thread_id = thread_id.map(|t| canonical(&t));
     run_ids = run_ids.iter().map(|r| canonical(r)).collect();
-    let action = q.get("action").map(String::as_str).filter(|a| matches!(*a, "interrupt" | "rollback")).unwrap_or("interrupt").to_string();
-    let value = json!({"thread_id": b.get("thread_id"), "action": action, "metadata": {"run_ids": b.get("run_ids"), "status": b.get("status")}});
+    let action = cancel_action(&q);
+    let value = json!({"thread_id": b.get("thread_id"), "action": q.get("action").map_or("interrupt", String::as_str), "metadata": {"run_ids": b.get("run_ids"), "status": b.get("status")}});
     let (filter, _) = app.authorize(&who, "threads", "update", value).await?;
     // upstream's Postgres runtime has nothing to do for an empty list
     if status.is_none() && run_ids.is_empty() && app.meta.is_postgres_runtime() {
         return Ok(no_content());
     }
-    let mut targets: Vec<Run> = Vec::new();
-    match (status, thread_id.as_deref()) {
+    let found = match (status, thread_id.as_deref()) {
+        (Some(st), _) if st_all(st) => {
+            app.meta
+                .runs_to_cancel(None, None, &[RunStatus::Pending, RunStatus::Running])
+                .await
+        }
         (Some(st), _) => {
-            for r in app.meta.run_list_active().await.during(|| CANCEL_LOOKUP_FAILED.into())? {
-                if st == "all" || r.status.as_str() == st {
-                    targets.push(r);
-                }
-            }
+            app.meta
+                .runs_to_cancel(None, None, &[status_kind(st)])
+                .await
         }
         (None, Some(tid)) => {
-            for r in app.meta.run_list(tid).await.during(|| CANCEL_LOOKUP_FAILED.into())? {
-                if run_ids.contains(&r.run_id) {
-                    targets.push(r);
-                }
-            }
+            app.meta
+                .runs_to_cancel(Some(tid), Some(&run_ids), &[])
+                .await
         }
-        (None, None) => {}
+        (None, None) => Ok(Vec::new()),
     }
-    if let Some(f) = &filter {
-        let mut visible = Vec::new();
-        for r in targets {
-            if app.meta.thread_get(&r.thread_id).await?.is_some_and(|t| crate::auth::filter_matches(&t.metadata, f)) {
-                visible.push(r);
-            }
+    .during(|| CANCEL_LOOKUP_FAILED.into())?;
+    let mut targets = Vec::with_capacity(found.len());
+    for r in found {
+        if let Some(f) = &filter
+            && !app
+                .meta
+                .thread_get(&r.thread_id)
+                .await?
+                .is_some_and(|t| crate::auth::filter_matches(&t.metadata, f))
+        {
+            continue;
         }
-        targets = visible;
+        targets.push(r);
     }
-    if targets.is_empty() {
-        return Err(app.worded(ApiError::not_found("No runs found to cancel."), || "no matching runs to cancel".into()));
-    }
-    let active: Vec<&Run> = targets.iter().filter(|r| r.status.is_active()).collect();
-    if active.is_empty() {
-        return Err(app.worded(ApiError::not_found(NOT_CANCELABLE), || "some runs were not found or not cancelable".into()));
-    }
-    for r in active {
-        cancel_run(&app, r, &action, &bulk_cancel_reason(&action)).await;
-    }
+    cancel_found(&app, &targets, action, &bulk_cancel_reason(action)).await?;
     Ok(no_content())
 }
 
-pub async fn join(State(app): State<App>, who: ReqAuth, Path((id, run_id)): Path<(String, String)>) -> ApiResult<Response> {
+/// Whether a `/runs/cancel` `status` is `all` (its other values are `pending` and `running`).
+fn st_all(status: &str) -> bool {
+    status.eq_ignore_ascii_case("all")
+}
+
+/// The run status a `/runs/cancel` `status` names.
+fn status_kind(status: &str) -> RunStatus {
+    match status.to_ascii_lowercase().as_str() {
+        "running" => RunStatus::Running,
+        _ => RunStatus::Pending,
+    }
+}
+
+pub async fn join(
+    State(app): State<App>,
+    who: ReqAuth,
+    Path((raw_id, raw_run_id)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let (id, run_id) = run_path_ids(&raw_id, &raw_run_id)?;
+    let url = run_url(&raw_id, &raw_run_id);
     let Some(run) = authorized_run(&app, &who, &id, &run_id, "read", json!({})).await? else {
         return Err(run_missing(&app, &run_id, ApiError::not_found_generic()));
     };
     // upstream's Postgres runtime answers a run that already ended from its thread's record
     if !run.status.is_active() && app.meta.is_postgres_runtime() {
-        let url = run_url(&id, &run_id);
         let out = thread_output(&app, &id).await.map_err(|e| e.as_failure_of(|| format!("failed to get run {run_id} from database")))?;
-        return Ok(json_with(StatusCode::OK, out, &[("location", format!("{url}/join")), ("content-location", url)]));
+        return Ok(located(out, &url));
     }
-    join_any(&app, &id, &run_id).await
+    join_any(&app, &id, &run_id, &url).await
+}
+
+/// A run's output answered with the headers naming it at `url`.
+fn located(out: Value, url: &str) -> Response {
+    json_with(
+        StatusCode::OK,
+        out,
+        &[
+            ("location", format!("{url}/join")),
+            ("content-location", url.to_string()),
+        ],
+    )
 }
 
 /// The run's output once it ended, wherever it executes (`/join`, `cancel?wait=1`).
-async fn join_any(app: &App, id: &str, run_id: &str) -> ApiResult<Response> {
-    match app.runs.handle(run_id) {
-        Some(h) => joined(app, &h).await,
-        None => {
-            // a run executed by another instance: its output from the shared log
-            if let Some(c) = app.cluster.clone()
-                && let Some(out) = remote_output(app, &c, run_id).await
-            {
-                let url = run_url(id, run_id);
-                return Ok(json_with(StatusCode::OK, out, &[("location", format!("{url}/join")), ("content-location", url)]));
-            }
-            // a run whose log is gone (older, or from before a restart): the thread's values
-            Ok(ok(thread_output(app, id).await?))
-        }
+async fn join_any(app: &App, id: &str, run_id: &str, url: &str) -> ApiResult<Response> {
+    if let Some(h) = app.runs.handle(run_id) {
+        return Ok(located(run_output(app, &h).await?, url));
     }
+    // a run executed by another instance: its output from the shared log
+    if let Some(c) = app.cluster.clone()
+        && let Some(out) = remote_output(app, &c, run_id).await
+    {
+        return Ok(located(out, url));
+    }
+    // a run whose log is gone (older, or from before a restart): the thread's values
+    Ok(ok(thread_output(app, id).await?))
 }
 
 /// Upstream's `StreamMode` (`langgraph_api.schema`).
@@ -479,23 +590,27 @@ fn run_stream_modes(uri: &axum::http::Uri) -> Vec<String> {
 pub async fn join_stream(
     State(app): State<App>,
     who: ReqAuth,
-    Path((id, run_id)): Path<(String, String)>,
+    Path((raw_id, raw_run_id)): Path<(String, String)>,
     headers: HeaderMap,
     uri: axum::http::Uri,
 ) -> ApiResult<Response> {
-    super::validate_uuid(&id, "thread")?;
-    super::validate_uuid(&run_id, "run")?;
+    let (id, run_id) = run_path_ids(&raw_id, &raw_run_id)?;
     let found = authorized_run(&app, &who, &id, &run_id, "read", json!({})).await;
     let q: HashMap<String, String> = url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes()).into_owned().collect();
     let cancel = q_true(&q, "cancel_on_disconnect");
     let modes = run_stream_modes(&uri);
+    let requested_run = run_url(&raw_id, &raw_run_id);
+    let stream_path = format!("{requested_run}/stream");
     let loc = match uri.query() {
-        Some(q) if !q.is_empty() => format!("{}?{q}", uri.path()),
-        _ => uri.path().to_string(),
+        Some(q) if !q.is_empty() => format!("{stream_path}?{q}"),
+        _ => stream_path,
     };
     let located = |mut r: Response| {
-        for (k, v) in [(header::LOCATION, loc.clone()), (header::CONTENT_LOCATION, run_url(&id, &run_id))] {
-            if let Ok(v) = HeaderValue::from_str(&v) {
+        for (k, v) in [
+            (header::LOCATION, &loc),
+            (header::CONTENT_LOCATION, &requested_run),
+        ] {
+            if let Ok(v) = HeaderValue::from_str(v) {
                 r.headers_mut().insert(k, v);
             }
         }
@@ -543,7 +658,14 @@ pub async fn join_stream(
         Some(l) if h.resumable => h.index_after(l),
         _ => h.len(),
     };
-    Ok(sse_response(&app, &h, from, modes, loc, cancel))
+    Ok(located(sse_response(
+        &app,
+        &h,
+        from,
+        modes,
+        loc.clone(),
+        cancel,
+    )))
 }
 
 /// The output of a run executing on another instance, once it finished (`None` when no notice
