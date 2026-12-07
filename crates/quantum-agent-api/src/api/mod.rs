@@ -55,6 +55,9 @@ fn base_router(app: App, custom: Option<Router>, api: bool) -> Router {
     // custom routes win over the core ones (a path they serve with another method falls through)
     let inner = match custom {
         Some(user) => {
+            // Trusted in-process custom routes can use Extension<App> to call
+            // graph activation without a second state owner.
+            let user = user.layer(axum::Extension(app.clone()));
             let user = if opts.enable_custom_route_auth { user.layer(axum::middleware::from_fn_with_state(app.clone(), custom_auth_middleware)) } else { user };
             let core = inner.clone();
             let core2 = inner;
