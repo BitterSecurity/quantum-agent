@@ -21,4 +21,4 @@ all = { level = "warn", priority = -1 }
 
 [[bin]]
 name = "checkpoint_benchmark"
-path = "../benchmarks/checkpoint.rs"
+path = "../benchmarks/checkpoint/main.rs"
