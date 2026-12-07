@@ -836,14 +836,6 @@ impl MetaStore for EncryptedMeta {
     ) -> DbResult<Vec<String>> {
         self.inner.runs_stop_pending(runs, action, reason).await
     }
-    async fn runs_mark_cancel(
-        &self,
-        run_ids: &[String],
-        action: &str,
-        reason: &str,
-    ) -> DbResult<Vec<String>> {
-        self.inner.runs_mark_cancel(run_ids, action, reason).await
-    }
     async fn run_insert_new(&self, mut r: Run, owner: Option<(&str, f64)>) -> DbResult<bool> {
         self.enc.encrypt_run(&mut r);
         self.inner.run_insert_new(r, owner).await

@@ -74,7 +74,6 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
         ));
     };
     let assistant_id = canonical_uuid(app.assistant_id(&aid_raw));
-    let thread_id = thread_id.map(canonical_uuid);
     payload.insert("assistant_id".into(), json!(assistant_id));
     referenced_records_visible(
         app,
@@ -219,7 +218,7 @@ pub async fn create(State(app): State<App>, who: ReqAuth, body: Bytes) -> ApiRes
 }
 
 pub async fn create_for_thread(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = super::threads::resolve_thread_id(&app, &id).await?;
     put(&app, &who, Some(id), body_valid(&body, "ThreadCronCreate")?).await
 }
 

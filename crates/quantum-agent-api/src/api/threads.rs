@@ -13,7 +13,7 @@ use quantum_agent::graph::{Graph, NodeOut};
 use quantum_agent::types::StateSnapshot;
 use serde_json::{Map, Value, json};
 
-use super::{as_answer, body_valid, field, py_int, validate_uuid, field_i64, field_obj, field_str, json_with, no_content, ok, pagination_headers, str_list};
+use super::{as_answer, body_valid, field, py_int, field_i64, field_obj, field_str, json_with, no_content, ok, pagination_headers, str_list};
 use crate::auth::passes;
 use crate::error::{ApiError, ApiResult};
 use crate::jsonfmt::{SnapCtx, lc, snapshot_json};
@@ -22,11 +22,34 @@ use crate::model::{Thread, ThreadStatus, ThreadTtl, contains, now, select_fields
 use crate::runs::{copy_thread_data, delete_thread_data};
 use crate::state::{App, ReqAuth};
 
+pub(crate) async fn stored_thread_id(app: &App, requested: &str) -> DbResult<Option<String>> {
+    let canonical = super::canonical_uuid(requested);
+    if canonical.as_deref() == Some(requested) {
+        return Ok(canonical);
+    }
+    // Older stores could contain both spellings as separate records.
+    // Keep an exact key bound to its own record and its authorization metadata.
+    if app.meta.thread_get(requested).await?.is_some() {
+        return Ok(Some(requested.to_owned()));
+    }
+    Ok(canonical)
+}
+
+pub(crate) async fn resolve_thread_id(app: &App, requested: &str) -> ApiResult<String> {
+    stored_thread_id(app, requested)
+        .await?
+        .ok_or_else(|| ApiError::unprocessable("Invalid thread ID: must be a UUID"))
+}
+
 pub async fn create(State(app): State<App>, who: ReqAuth, body: Bytes) -> ApiResult<Response> {
     let b = body_valid(&body, "ThreadCreate")?;
-    let id = match field_str(&b, "thread_id").filter(|id| !id.is_empty()) {
-        Some(id) => validate_uuid(id, "thread")?,
-        None => crate::model::new_id(),
+    let (id, legacy) = match field_str(&b, "thread_id").filter(|id| !id.is_empty()) {
+        Some(requested) => {
+            let selected = resolve_thread_id(&app, requested).await?;
+            let legacy = super::canonical_uuid(requested).as_deref() != Some(selected.as_str());
+            (selected, legacy)
+        }
+        None => (crate::model::new_id(), false),
     };
     let value = json!({"thread_id": id, "metadata": field_obj(&b, "metadata"), "if_exists": field(&b, "if_exists"), "ttl": field(&b, "ttl")});
     let (filter, value) = app.authorize(&who, "threads", "create", value).await?;
@@ -44,7 +67,7 @@ pub async fn create(State(app): State<App>, who: ReqAuth, body: Bytes) -> ApiRes
     }
     // stored unless the id is taken, in one statement; an existing thread answers as before
     // (and before a bad `ttl`)
-    if !(ttl.is_ok() && app.meta.thread_insert_new(t.clone()).await.during(|| format!("failed to insert thread {id}"))?) {
+    if legacy || !(ttl.is_ok() && app.meta.thread_insert_new(t.clone()).await.during(|| format!("failed to insert thread {id}"))?) {
         if let Some(t) = app.meta.thread_get(&id).await? {
             if field_str(&b, "if_exists") == Some("do_nothing") && passes(&t.metadata, filter.as_ref()) {
                 return Ok(ok(as_answer(&app, t.to_json())));
@@ -109,13 +132,13 @@ pub(crate) async fn hidden_by_filter(app: &App, id: &str, filter: Option<&Map<St
 }
 
 pub async fn get_one(State(app): State<App>, who: ReqAuth, Path(id): Path<String>) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let t = authorized_thread(&app, &who, &id, "read", json!({})).await?;
     Ok(ok(as_answer(&app, t.to_json())))
 }
 
 pub async fn update(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let b = body_valid(&body, "ThreadPatch")?;
     let (filter, value) = app.authorize(&who, "threads", "update", json!({"thread_id": id, "metadata": field_obj(&b, "metadata")})).await?;
     if let Some(f) = &filter
@@ -146,7 +169,7 @@ pub async fn update(State(app): State<App>, who: ReqAuth, Path(id): Path<String>
 }
 
 pub async fn delete(State(app): State<App>, who: ReqAuth, Path(id): Path<String>) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     authorized_thread(&app, &who, &id, "delete", json!({"run_id": null})).await.map_err(|e| e.as_failure_of(|| format!("failed to delete thread {id}")))?;
     for r in app.meta.run_list(&id).await.during(|| format!("failed to delete runs for thread {id}"))? {
         if let Some(h) = app.runs.handle(&r.run_id) {
@@ -211,7 +234,8 @@ pub async fn copy(
     who: ReqAuth,
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
-    let id = super::canonical_uuid(&id)
+    let id = stored_thread_id(&app, &id)
+        .await?
         .ok_or_else(|| ApiError::bad_request("badly formed hexadecimal UUID string"))?;
     let src = authorized_thread(&app, &who, &id, "read", json!({}))
         .await
@@ -361,7 +385,7 @@ fn q_bool(q: &HashMap<String, String>, k: &str) -> bool {
 }
 
 pub async fn get_state(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let g = readable_graph(&app, &who, &id).await?;
     Ok(ok(state_of(
         &app,
@@ -380,7 +404,7 @@ pub async fn get_state_at(
     Path((id, cid)): Path<(String, String)>,
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let g = readable_graph(&app, &who, &id).await?;
     Ok(ok(state_of(
         &app,
@@ -394,7 +418,7 @@ pub async fn get_state_at(
 }
 
 pub async fn get_state_at_body(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let b = body_valid(&body, "ThreadStateCheckpointRequest")?;
     let g = readable_graph(&app, &who, &id).await?;
     let ck = field_obj(&b, "checkpoint");
@@ -439,7 +463,7 @@ async fn sync_thread_record(app: &App, id: &str, g: &Arc<Graph>, checkpoint_id: 
 }
 
 pub async fn update_state(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let b = body_valid(&body, "ThreadStateUpdate")?;
     let (filter, _) = app.authorize(&who, "threads", "update", json!({"thread_id": id})).await?;
     let t = app.meta.thread_get(&id).await?.ok_or_else(|| app.thread_missing(&id))?;
@@ -570,7 +594,7 @@ async fn history_allowed(app: &App, who: &ReqAuth, id: &str) -> ApiResult<bool> 
 }
 
 pub async fn history(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, body: Bytes) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let b = body_valid(&body, "ThreadStateSearch")?;
     if !history_allowed(&app, &who, &id).await? {
         return Ok(ok(json!([])));
@@ -579,7 +603,7 @@ pub async fn history(State(app): State<App>, who: ReqAuth, Path(id): Path<String
 }
 
 pub async fn history_get(State(app): State<App>, who: ReqAuth, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> ApiResult<Response> {
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let mut b = Map::new();
     let mut out_of_range = None;
     if let Some(l) = q.get("limit") {
@@ -664,7 +688,7 @@ pub async fn join_stream(
     uri: axum::http::Uri,
 ) -> ApiResult<Response> {
     use futures::StreamExt;
-    let id = validate_uuid(&id, "thread")?;
+    let id = resolve_thread_id(&app, &id).await?;
     let last = match headers.get("last-event-id").map(|v| v.to_str()) {
         None | Some(Ok("")) => None,
         Some(Ok(v)) if stream_id_format(v) => Some(v),

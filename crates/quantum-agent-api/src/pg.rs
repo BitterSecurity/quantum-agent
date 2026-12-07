@@ -91,9 +91,16 @@ const META_MIGRATIONS: &[&str] = &[
     "UPDATE lgs_cron SET assistant_id = data->>'assistant_id', thread_id = data->>'thread_id'",
     "DELETE FROM lgs_cron c WHERE NOT EXISTS (SELECT 1 FROM lgs_assistant a WHERE a.assistant_id = c.assistant_id)
         OR (c.thread_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lgs_thread t WHERE t.thread_id = c.thread_id))",
-    "ALTER TABLE lgs_cron
-        ADD CONSTRAINT lgs_cron_assistant_id_fkey FOREIGN KEY (assistant_id) REFERENCES lgs_assistant (assistant_id) ON DELETE CASCADE,
-        ADD CONSTRAINT lgs_cron_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES lgs_thread (thread_id) ON DELETE CASCADE",
+    "DO $migration$
+    BEGIN
+        IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'lgs_cron'::regclass AND conname = 'lgs_cron_assistant_id_fkey') THEN
+            ALTER TABLE lgs_cron ADD CONSTRAINT lgs_cron_assistant_id_fkey FOREIGN KEY (assistant_id) REFERENCES lgs_assistant (assistant_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'lgs_cron'::regclass AND conname = 'lgs_cron_thread_id_fkey') THEN
+            ALTER TABLE lgs_cron ADD CONSTRAINT lgs_cron_thread_id_fkey FOREIGN KEY (thread_id) REFERENCES lgs_thread (thread_id) ON DELETE CASCADE;
+        END IF;
+    END;
+    $migration$",
 ];
 
 /// SQL for a custom-auth filter over `<col>` (a record's metadata), appending parameters
@@ -1257,14 +1264,6 @@ const STOP_PENDING_INTERRUPT: &str = stop_pending!(
 const STOP_PENDING_ROLLBACK: &str = stop_pending!(
     "rest AS (DELETE FROM lgs_run WHERE run_id = ANY($2) AND status = 'pending' RETURNING run_id, thread_id)"
 );
-/// Upstream's cancel of running runs: `$1` the runs, `$2` the action, `$3` the reason, `$4` the
-/// time. An interrupt keeps a recorded action other than its own, and a recorded reason.
-const MARK_INTERRUPT: &str = "UPDATE lgs_run SET doc = NULL, data = data || jsonb_build_object('cancel_action', $2::text,
-        'cancel_reason', CASE WHEN data->>'cancel_action' IS NULL THEN to_jsonb($3::text) ELSE data->'cancel_reason' END, 'updated_at', $4::text)
-     WHERE run_id = ANY($1) AND status = 'running' AND (data->>'cancel_action' IS NULL OR data->>'cancel_action' = $2) RETURNING run_id";
-const MARK_ROLLBACK: &str = "UPDATE lgs_run SET doc = NULL, data = data || jsonb_build_object('cancel_action', $2::text, 'cancel_reason', $3::text, 'updated_at', $4::text)
-     WHERE run_id = ANY($1) AND status = 'running' RETURNING run_id";
-
 #[async_trait]
 impl MetaStore for PgMeta {
     fn is_postgres_runtime(&self) -> bool {
@@ -1697,23 +1696,6 @@ impl MetaStore for PgMeta {
             Ok::<_, DbError>(rows.iter().map(|r| r.get::<_, String>(0)).collect())
         }
         .await)
-    }
-
-    async fn runs_mark_cancel(
-        &self,
-        run_ids: &[String],
-        action: &str,
-        reason: &str,
-    ) -> DbResult<Vec<String>> {
-        let sql = if action == "rollback" {
-            MARK_ROLLBACK
-        } else {
-            MARK_INTERRUPT
-        };
-        let rows = self
-            .rows(sql, &[&run_ids, &action, &reason, &crate::model::now()])
-            .await?;
-        Ok(rows.iter().map(|r| r.get::<_, String>(0)).collect())
     }
 
     async fn cron_claim(&self, id: &str, due: &str, next: &str) -> DbResult<bool> {

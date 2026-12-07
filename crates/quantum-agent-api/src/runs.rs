@@ -899,6 +899,14 @@ const MISSING_RUN_TARGET: &str = "Thread or assistant not found.";
 
 /// Create a run on `thread_id` (or on a fresh temporary thread when `None`) and queue it.
 pub async fn create_run(app: &App, thread_id: Option<&str>, req: RunRequest) -> ApiResult<Created> {
+    create_run_inner(app, thread_id, req, false).await
+}
+
+pub(crate) async fn create_run_from_path(app: &App, thread_id: Option<&str>, req: RunRequest) -> ApiResult<Created> {
+    create_run_inner(app, thread_id, req, true).await
+}
+
+async fn create_run_inner(app: &App, thread_id: Option<&str>, req: RunRequest, resolve_path: bool) -> ApiResult<Created> {
     let aid_raw = req.str("assistant_id").unwrap_or_default().to_string();
     let aid = app.assistant_id(&aid_raw);
     // upstream's `_get_ids`: the ids are checked before any is looked up
@@ -908,13 +916,15 @@ pub async fn create_run(app: &App, thread_id: Option<&str>, req: RunRequest) -> 
             "Invalid assistant: '{aid_raw}'. Must be either:\n- A valid assistant UUID, or\n- One of the registered graphs: {ids}"
         )));
     }
-    let thread_id = thread_id
-        .map(|id| {
-            crate::api::canonical_uuid(id)
-                .ok_or_else(|| ApiError::unprocessable("Invalid thread ID"))
-        })
-        .transpose()?;
-    let thread_id = thread_id.as_deref();
+    let resolved = match thread_id {
+        Some(id) if resolve_path => Some(
+            crate::api::threads::stored_thread_id(app, id)
+                .await?
+                .ok_or_else(|| ApiError::unprocessable("Invalid thread ID"))?,
+        ),
+        _ => None,
+    };
+    let thread_id = resolved.as_deref().or(thread_id);
     let checkpoint_id = req.checkpoint_id()?;
     let (assistant, stored_thread) = match thread_id {
         Some(t) => app.meta.assistant_and_thread(&aid, t).await?,
@@ -979,7 +989,9 @@ pub async fn create_run(app: &App, thread_id: Option<&str>, req: RunRequest) -> 
     let thread = match stored_thread {
         Some(t) if !crate::auth::passes(&t.metadata, thread_filter.as_ref()) => return Err(app.worded(ApiError::not_found(MISSING_RUN_TARGET), || format!("thread {tid} not found"))),
         Some(t) => t,
-        None if thread_id.is_none() || req.str("if_not_exists") == Some("create") => {
+        None if thread_id.is_none()
+            || (req.str("if_not_exists") == Some("create")
+                && (!resolve_path || crate::api::canonical_uuid(&tid).as_deref() == Some(tid.as_str()))) => {
             // a thread made for the run carries its graph, assistant and metadata
             let mut md = Map::new();
             md.insert("graph_id".into(), json!(assistant.graph_id));
@@ -1217,55 +1229,21 @@ fn build_kwargs(req: &RunRequest, a: &crate::model::Assistant, thread_id: &str, 
     })
 }
 
-/// Cancel runs as upstream's `Runs.cancel` does in its request, then tell whoever holds them to
-/// stop: the pending ones are stopped here ([`MetaStore::runs_stop_pending`]), the running ones
-/// marked for their executor ([`MetaStore::runs_mark_cancel`]), which records their end. A run
-/// claimed since it was read as pending is marked instead, and one requeued since it was read
-/// as running (a drain, a failed attempt) is stopped. The ids of the runs stopped here.
-///
-/// [`MetaStore::runs_stop_pending`]: crate::meta::MetaStore::runs_stop_pending
-/// [`MetaStore::runs_mark_cancel`]: crate::meta::MetaStore::runs_mark_cancel
+/// Record cancellations for runs that are still pending, then signal their executors.
 pub async fn cancel_runs(
     app: &App,
     runs: &[Run],
     action: &str,
     reason: &str,
 ) -> crate::meta::DbResult<Vec<String>> {
-    let pending: Vec<&Run> = runs
-        .iter()
-        .filter(|r| r.status == RunStatus::Pending)
-        .collect();
-    let mut stopped = if pending.is_empty() {
-        Vec::new()
-    } else {
-        app.meta.runs_stop_pending(&pending, action, reason).await?
-    };
-    let running: Vec<String> = runs
-        .iter()
-        .filter(|r| {
-            r.status == RunStatus::Running
-                || (r.status == RunStatus::Pending && !stopped.contains(&r.run_id))
-        })
-        .map(|r| r.run_id.clone())
-        .collect();
-    let marked = if running.is_empty() {
-        Vec::new()
-    } else {
-        app.meta.runs_mark_cancel(&running, action, reason).await?
-    };
-    let requeued: Vec<&Run> = runs
-        .iter()
-        .filter(|r| r.status == RunStatus::Running && !marked.contains(&r.run_id))
-        .collect();
-    if !requeued.is_empty() {
-        stopped.extend(
-            app.meta
-                .runs_stop_pending(&requeued, action, reason)
-                .await?,
-        );
+    let active: Vec<&Run> = runs.iter().filter(|r| r.status.is_active()).collect();
+    if active.is_empty() {
+        return Ok(Vec::new());
     }
-    for r in runs.iter().filter(|r| r.status.is_active()) {
-        cancel_run(app, r, action, reason).await;
+    // The store checks pending status at the write, including runs requeued since lookup.
+    let stopped = app.meta.runs_stop_pending(&active, action, reason).await?;
+    for run in active {
+        cancel_run(app, run, action, reason).await;
     }
     Ok(stopped)
 }
@@ -1771,9 +1749,7 @@ async fn execute_run(app: App, run: Run, h: Arc<RunHandle>, temporary: bool) -> 
     let graph_id = run.kwargs.pointer("/config/configurable/graph_id").and_then(Value::as_str).map(String::from);
     let drains = run.drains.min(run.attempt.saturating_sub(1));
     let failed_attempts = run.attempt - drains;
-    let (mut outcome, last_state) = if let Some(c) = recorded_cancel(&run) {
-        (Outcome::Cancelled(c), None)
-    } else if failed_attempts > app.settings.max_retries {
+    let (mut outcome, last_state) = if failed_attempts > app.settings.max_retries {
         tracing::error!(run_id = %run.run_id, attempt = run.attempt, "Run exceeded max attempts");
         crate::metrics::RUN_EXCEED_MAX_ATTEMPTS_AT_START.add(1);
         let e = quantum_agent::errors::fail(
@@ -2130,16 +2106,6 @@ async fn record_result(app: &App, run: &Run, d: &Recorded<'_>) -> DbResult<Recor
         Some(r) => Recording::Recorded(r),
         None => Recording::Superseded,
     })
-}
-
-/// The cancel recorded on a run by a request ([`cancel_runs`]) that its executor did not end.
-fn recorded_cancel(run: &Run) -> Option<CancelRequest> {
-    let action = run.cancel_action.clone()?;
-    let reason = run
-        .cancel_reason
-        .clone()
-        .unwrap_or_else(|| cancel_reason(&action));
-    Some(CancelRequest { action, reason })
 }
 
 /// A run cancelled before it started: stopped as a cancel request stops it, unless the request
@@ -2532,8 +2498,7 @@ async fn wait_thread_free(notices: Option<tokio::sync::broadcast::Receiver<crate
 }
 
 /// A run cut off while executing (its server died): retried from its input with the next
-/// attempt, as the reference's runtime retries runs left running; the attempt that claims a
-/// run with a recorded cancel ends it as cancelled instead of running it ([`recorded_cancel`]).
+/// attempt, as the reference's runtime retries runs left running.
 async fn retry_orphan(app: &App, run: &Run) -> DbResult<Option<Run>> {
     if run.status != RunStatus::Running {
         return Ok(Some(run.clone()));
@@ -2787,73 +2752,6 @@ mod retention_tests {
         // joins still answer the run's output
         for (tid, id) in &runs {
             assert_eq!(call(&r, "GET", &format!("/threads/{tid}/runs/{id}/join"), json!({})).await, json!({"count": 2}));
-        }
-    }
-
-    /// A run whose cancel a request recorded while another process executed it (that process
-    /// died, or drained it) is ended as cancelled by the attempt that takes it over, not run
-    /// again: interrupted with the recorded reason, or deleted on rollback; its thread idle.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_recorded_cancel_ends_the_run_that_is_taken_over() {
-        for action in ["interrupt", "rollback"] {
-            let app = chain_app().await;
-            let r = crate::api::router(app.clone(), None);
-            let tid = call(&r, "POST", "/threads", json!({})).await["thread_id"]
-                .as_str()
-                .unwrap()
-                .to_string();
-            app.meta
-                .thread_modify(&tid, &mut |t: &mut Thread| t.status = ThreadStatus::Busy)
-                .await
-                .unwrap();
-            let reason = bulk_cancel_reason(action);
-            let run = Run {
-                run_id: new_id(),
-                thread_id: tid.clone(),
-                assistant_id: "a".into(),
-                metadata: Map::new(),
-                status: RunStatus::Running,
-                kwargs: json!({"input": {"count": 0}, "config": {"configurable": {"graph_id": "chain"}}}),
-                multitask_strategy: "enqueue".into(),
-                created_at: now(),
-                updated_at: now(),
-                cancel_reason: Some(reason.clone()),
-                cancel_action: Some(action.into()),
-                // its last attempt: the takeover is past the retry limit
-                attempt: app.settings.max_retries,
-                drains: 0,
-                resume: false,
-            };
-            app.meta.run_put(run.clone()).await.unwrap();
-            recover(&app).await.unwrap();
-            let h = app.runs.handle(&run.run_id).expect("taken over");
-            let kind = if action == "rollback" {
-                "UserRollback"
-            } else {
-                "UserInterrupt"
-            };
-            assert_eq!(
-                h.wait_output().await,
-                json!({"__error__": {"error": kind, "message": reason}}),
-                "{action}"
-            );
-            let stored = app.meta.run_get(&run.run_id).await.unwrap();
-            match action {
-                "rollback" => assert!(stored.is_none(), "rolled back run kept: {stored:?}"),
-                _ => {
-                    let stored = stored.unwrap();
-                    assert_eq!(
-                        (stored.status, stored.cancel_reason.as_deref()),
-                        (RunStatus::Interrupted, Some(reason.as_str()))
-                    );
-                }
-            }
-            let t = app.meta.thread_get(&tid).await.unwrap().unwrap();
-            assert_eq!(
-                (t.status, t.values),
-                (ThreadStatus::Idle, None),
-                "{action}: the graph ran again"
-            );
         }
     }
 

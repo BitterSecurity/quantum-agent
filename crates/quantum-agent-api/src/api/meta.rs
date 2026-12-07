@@ -182,7 +182,7 @@ pub async fn thread_storage(
     who: ReqAuth,
     Path(requested_id): Path<String>,
 ) -> ApiResult<Response> {
-    let id = super::validate_uuid(&requested_id, "thread")?;
+    let id = super::threads::resolve_thread_id(&app, &requested_id).await?;
     super::threads::authorized_thread(&app, &who, &id, "read", json!({})).await?;
     use quantum_agent::checkpoint::base::CheckpointConfig;
     let cfg = CheckpointConfig { thread_id: id.clone(), any_ns: true, ..Default::default() };

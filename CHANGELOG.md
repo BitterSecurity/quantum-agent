@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Normalize thread and run UUIDs for API lookups and streaming while preserving the requested spelling in response headers.
-- Resolve thread state with its latest run's graph, enforce cron references, and record cancellations before answering.
+- Normalize thread and run UUIDs for API lookups and streaming while preserving the requested spelling in response headers. Existing exact thread keys remain addressable.
+- Resolve thread state with its latest run's graph, enforce cron references, and record cancellations of pending runs before answering.
+- Upgrade PostgreSQL API and worker processes together. The cron migration removes records whose assistant or thread is missing and adds foreign keys for those references.
 - Attribute database failures to the failed thread or assistant operation.
 - Require a matching `release/v<version>` PR branch for workspace version changes. Keep crates.io uploads under the maintainer's control.
 - Add a Rust CI workflow and document the release process for the published workspace crates.

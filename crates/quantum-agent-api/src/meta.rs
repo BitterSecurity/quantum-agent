@@ -623,40 +623,6 @@ pub trait MetaStore: Send + Sync {
         Ok(stopped.into_iter().map(|r| r.run_id.clone()).collect())
     }
 
-    /// Mark running runs with a cancel for whoever executes them, as upstream's cancel does in
-    /// its request: `interrupt` only where no other action is recorded (a recorded reason
-    /// stays), `rollback` over any. The ids marked.
-    async fn runs_mark_cancel(
-        &self,
-        run_ids: &[String],
-        action: &str,
-        reason: &str,
-    ) -> DbResult<Vec<String>> {
-        let t = crate::model::now();
-        let mut marked = Vec::new();
-        for id in run_ids {
-            let mut hit = false;
-            self.run_modify(id, &mut |r: &mut Run| {
-                if r.status == RunStatus::Running
-                    && (action == "rollback"
-                        || r.cancel_action.as_deref().is_none_or(|a| a == action))
-                {
-                    if action == "rollback" || r.cancel_action.is_none() {
-                        r.cancel_reason = Some(reason.to_string());
-                    }
-                    r.cancel_action = Some(action.to_string());
-                    r.updated_at = t.clone();
-                    hit = true;
-                }
-            })
-            .await?;
-            if hit {
-                marked.push(id.clone());
-            }
-        }
-        Ok(marked)
-    }
-
     /// Move a due cron's `next_run_date` from `due` to `next` if no one else did (several
     /// server instances share the crons: only the claimer fires it).
     async fn cron_claim(&self, id: &str, due: &str, next: &str) -> DbResult<bool> {
@@ -848,11 +814,12 @@ impl MetaStore for InMemoryMeta {
     }
 
     async fn assistant_delete(&self, id: &str) -> DbResult<bool> {
+        let mut assistants = self.assistants.lock().unwrap();
         self.crons
             .lock()
             .unwrap()
             .retain(|_, c| c.assistant_id != id);
-        Ok(self.assistants.lock().unwrap().shift_remove(id).is_some())
+        Ok(assistants.shift_remove(id).is_some())
     }
 
     async fn assistant_list(&self) -> DbResult<Vec<Assistant>> {
@@ -888,11 +855,12 @@ impl MetaStore for InMemoryMeta {
     }
 
     async fn thread_delete(&self, id: &str) -> DbResult<bool> {
+        let mut threads = self.threads.lock().unwrap();
         self.crons
             .lock()
             .unwrap()
             .retain(|_, c| c.thread_id.as_deref() != Some(id));
-        Ok(self.threads.lock().unwrap().shift_remove(id).is_some())
+        Ok(threads.shift_remove(id).is_some())
     }
 
     async fn thread_list(&self) -> DbResult<Vec<Thread>> {
@@ -950,6 +918,18 @@ impl MetaStore for InMemoryMeta {
     async fn cron_put(&self, c: Cron) -> DbResult<()> {
         self.crons.lock().unwrap().insert(c.cron_id.clone(), c);
         Ok(())
+    }
+
+    async fn cron_insert(&self, c: Cron) -> DbResult<bool> {
+        let assistants = self.assistants.lock().unwrap();
+        let threads = self.threads.lock().unwrap();
+        if !assistants.contains_key(&c.assistant_id)
+            || c.thread_id.as_deref().is_some_and(|id| !threads.contains_key(id))
+        {
+            return Ok(false);
+        }
+        self.crons.lock().unwrap().insert(c.cron_id.clone(), c);
+        Ok(true)
     }
 
     async fn cron_modify(&self, id: &str, f: Modify<'_, Cron>) -> DbResult<Option<Cron>> {

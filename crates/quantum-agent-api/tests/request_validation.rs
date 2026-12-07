@@ -250,3 +250,43 @@ async fn alternate_thread_and_stream_ids_on_the_production_stack() {
     };
     canonical_thread_and_stream_ids(router).await;
 }
+
+#[tokio::test]
+async fn existing_thread_keys_keep_separate_runs_and_checkpoints() {
+    use quantum_agent_api::{AppState, ServerConfig, model::Thread};
+
+    let (app, routes) = AppState::build(ServerConfig::in_memory(graphs())).await;
+    let canonical = "c0ffee00-1234-4567-89ab-cdef01234567".to_owned();
+    let legacy = canonical.to_uppercase();
+    for (id, label) in [(&canonical, "canonical"), (&legacy, "legacy")] {
+        let metadata = json!({"record": label}).as_object().unwrap().clone();
+        app.meta
+            .thread_put(Thread::new(id.to_string(), metadata))
+            .await
+            .unwrap();
+    }
+    let router = quantum_agent_api::api::router(app, routes);
+    for (id, label, count) in [(&legacy, "legacy", 10), (&canonical, "canonical", 20)] {
+        let path = format!("/threads/{id}");
+        let (status, thread) = answer(&router, "GET", &path).await;
+        assert_eq!(status, 200);
+        assert_eq!(thread["thread_id"], id.as_str());
+        assert_eq!(thread["metadata"]["record"], label);
+        let result = json_call(
+            &router,
+            "POST",
+            &format!("{path}/runs/wait"),
+            Some(json!({"assistant_id": "chain", "input": {"count": count}})),
+        )
+        .await;
+        assert_eq!(result["count"], count + 2);
+    }
+    for (id, count) in [(&legacy, 12), (&canonical, 22)] {
+        let path = format!("/threads/{id}");
+        let runs = json_call(&router, "GET", &format!("{path}/runs"), None).await;
+        assert_eq!(runs.as_array().unwrap().len(), 1);
+        assert_eq!(runs[0]["thread_id"], id.as_str());
+        let state = json_call(&router, "GET", &format!("{path}/state"), None).await;
+        assert_eq!(state["values"]["count"], count);
+    }
+}
