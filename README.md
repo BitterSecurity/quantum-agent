@@ -213,19 +213,18 @@ Quantum Agent Harness contains examples built with `create_quantum_agent`.
 
 ## Benchmarks
 
-| Archived W1 ReAct, 16 concurrent agents | Python LangGraph | Quantum Agent¹ |
+| Server benchmark | W1 (3 mock model calls) | W2 (9 mock model calls) |
 | --- | ---: | ---: |
-| Process CPU (ms per completed run) ↓ | 113.0 | 14.7 |
-| Model-adjusted overhead p50 (ms) ↓ | 25.5 | 2.2 |
-| Steady anonymous memory (MiB) ↓ | 90.8 | 6.9 |
+| CPU per completed run, at the same offered load | 6.17× lower | 6.90× lower |
+| Mean anonymous memory, at the same offered load | 17.36× lower | 10.69× lower |
+| Median framework overhead, at the same offered load | 4.02× lower | 6.60× lower |
+| Completed throughput, at the same CPU target | 8.08× higher | 9.21× higher |
+| Estimated compute per 1,000 runs, Python LangGraph → Quantum Agent¹ | $0.0293 → $0.0036 (**87.6% less**) | $0.0518 → $0.0056 (**89.1% less**) |
+| Estimated monthly compute at 5 completed runs/s | $432.48 → $144.16 (**66.7% less**) | $720.81 → $144.16 (**80.0% less**) |
 
-| Comparison | Results |
-| --- | --- |
-| Python LangGraph vs Quantum Agent¹ | [CPU, memory, latency, throughput, and cloud cost](benchmarks/) |
-| Python LangGraph vs current Quantum Agent checkout | [Run the same checkpointed workload on both](benchmarks/paired/) |
-| Quantum Agent MemorySaver vs SQLite | [Checkpoint latency and raw samples](benchmarks/checkpoint/) |
+¹ The ratios compare Python LangGraph with an earlier Rust runtime in Quantum Agent's lineage. At the same offered load, end-to-end median latency ranges overlap. The AWS Fargate estimates cover API and queue compute and exclude model tokens, databases, and networking.
 
-¹ Historical measurements of the earlier Rust runtime in Quantum Agent's lineage. See the [tested versions](benchmarks/archived-comparison/METHOD.md).
+[Full results and cost assumptions](benchmarks/) · [Reproduce the comparison on public code](benchmarks/paired/)
 
 ## Repository layout
 
