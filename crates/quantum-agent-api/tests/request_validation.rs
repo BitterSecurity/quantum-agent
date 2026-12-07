@@ -265,7 +265,7 @@ async fn existing_thread_keys_keep_separate_runs_and_checkpoints() {
             .await
             .unwrap();
     }
-    let router = quantum_agent_api::api::router(app, routes);
+    let router = quantum_agent_api::api::router(app.clone(), routes);
     for (id, label, count) in [(&legacy, "legacy", 10), (&canonical, "canonical", 20)] {
         let path = format!("/threads/{id}");
         let (status, thread) = answer(&router, "GET", &path).await;
@@ -289,4 +289,18 @@ async fn existing_thread_keys_keep_separate_runs_and_checkpoints() {
         let state = json_call(&router, "GET", &format!("{path}/state"), None).await;
         assert_eq!(state["values"]["count"], count);
     }
+    let mut run = app.meta.run_list(&legacy).await.unwrap().pop().unwrap();
+    let run_id = run.run_id.clone();
+    run.run_id = run_id.to_uppercase();
+    let path = format!("/threads/{legacy}/runs/{}", run.run_id);
+    app.meta.run_put(run.clone()).await.unwrap();
+    let (_, record) = answer(&router, "GET", &path).await;
+    assert_eq!(record["run_id"], run.run_id);
+    let (_, record) = answer(
+        &router,
+        "GET",
+        &format!("/threads/{legacy}/runs/{run_id}"),
+    )
+    .await;
+    assert_eq!(record["run_id"], run_id);
 }

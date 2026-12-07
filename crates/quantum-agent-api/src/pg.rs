@@ -1508,8 +1508,7 @@ impl MetaStore for PgMeta {
     }
 
     async fn latest_run_graph_id(&self, thread_id: &str) -> DbResult<Option<String>> {
-        // run ids are lower-case UUIDs: in byte order, as upstream orders its `uuid` column
-        let sql = "SELECT data->'kwargs'->'config'->'configurable'->>'graph_id' FROM lgs_run WHERE thread_id = $1 ORDER BY run_id COLLATE \"C\" DESC LIMIT 1";
+        let sql = "SELECT data->'kwargs'->'config'->'configurable'->>'graph_id' FROM lgs_run WHERE thread_id = $1 ORDER BY seq DESC LIMIT 1";
         let row = self
             .row_opt(sql, &[&thread_id])
             .await

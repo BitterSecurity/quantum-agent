@@ -638,11 +638,9 @@ pub trait MetaStore: Send + Sync {
     }
 }
 
-/// The graph of the latest of `runs` (the greatest run id, as upstream orders them).
+/// The graph of the last inserted run. AG-UI run IDs can be opaque strings.
 pub fn latest_run_graph_id(runs: &[Run]) -> Option<&str> {
-    runs.iter()
-        .max_by(|a, b| a.run_id.cmp(&b.run_id))?
-        .kwargs
+    runs.last()?.kwargs
         .pointer("/config/configurable/graph_id")?
         .as_str()
 }
@@ -900,6 +898,48 @@ impl MetaStore for InMemoryMeta {
 
     async fn run_delete(&self, run_id: &str) -> DbResult<bool> {
         Ok(self.runs.lock().unwrap().remove(run_id).is_some())
+    }
+
+    async fn runs_stop_pending(
+        &self,
+        candidates: &[&Run],
+        action: &str,
+        reason: &str,
+    ) -> DbResult<Vec<String>> {
+        let mut threads = self.threads.lock().unwrap();
+        let mut runs = self.runs.lock().unwrap();
+        let now = crate::model::now();
+        let mut stopped = Vec::new();
+        let mut affected = std::collections::BTreeSet::new();
+        for candidate in candidates {
+            let Some(run) = runs.all.get_mut(&candidate.run_id) else {
+                continue;
+            };
+            if run.status != RunStatus::Pending {
+                continue;
+            }
+            affected.insert(run.thread_id.clone());
+            if action == "rollback" || run.is_temporary() {
+                runs.remove(&candidate.run_id);
+            } else {
+                run.status = RunStatus::Interrupted;
+                run.cancel_reason = Some(reason.to_string());
+                run.cancel_action = Some(action.to_string());
+                run.updated_at = now.clone();
+            }
+            stopped.push(candidate.run_id.clone());
+        }
+        for id in affected {
+            if let Some(thread) = threads.get_mut(&id) {
+                let active = runs.by_thread.get(&id).into_iter().flatten().any(|id| {
+                    runs.all.get(id).is_some_and(|run| run.status.is_active())
+                });
+                thread.t.status = refreshed_status(&thread.t, active);
+                thread.t.updated_at = now.clone();
+                thread.pack();
+            }
+        }
+        Ok(stopped)
     }
 
     async fn run_list(&self, thread_id: &str) -> DbResult<Vec<Run>> {

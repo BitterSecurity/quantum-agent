@@ -335,3 +335,22 @@ async fn a_cron_stores_any_spelling_of_its_assistant_and_thread_uuids_canonicall
         (&json!(a), &json!(t))
     );
 }
+
+#[tokio::test]
+async fn a_cron_keeps_an_existing_exact_assistant_id() {
+    let r = quantum_agent_api::app(ServerConfig::in_memory(graphs())).await;
+    let canonical = "c0ffee00-1234-4567-89ab-cdef01234567";
+    let legacy = canonical.to_uppercase();
+    for id in [canonical, legacy.as_str()] {
+        let assistant = ok(
+            &r,
+            "POST",
+            "/assistants",
+            json!({"assistant_id": id, "graph_id": "plain"}),
+        )
+        .await;
+        assert_eq!(assistant["assistant_id"], id);
+    }
+    let created = ok(&r, "POST", "/runs/crons", cron(&legacy)).await;
+    assert_eq!(created["assistant_id"], legacy);
+}

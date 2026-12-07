@@ -336,10 +336,19 @@ pub async fn delete(State(app): State<App>, who: ReqAuth, Path((id, run_id)): Pa
 /// A run's path ids as upstream's handlers take them: the thread's checked before the run's,
 /// both returned as stored.
 async fn run_path_ids(app: &App, thread_id: &str, run_id: &str) -> ApiResult<(String, String)> {
-    Ok((
-        super::threads::resolve_thread_id(app, thread_id).await?,
-        validate_uuid(run_id, "run")?,
-    ))
+    let thread_id = super::threads::resolve_thread_id(app, thread_id).await?;
+    let run_id = resolve_run_id(app, &thread_id, run_id).await?;
+    Ok((thread_id, run_id))
+}
+
+async fn resolve_run_id(app: &App, thread_id: &str, requested: &str) -> ApiResult<String> {
+    let canonical = validate_uuid(requested, "run")?;
+    if canonical != requested
+        && app.meta.run_get(requested).await?.is_some_and(|run| run.thread_id == thread_id)
+    {
+        return Ok(requested.to_owned());
+    }
+    Ok(canonical)
 }
 
 fn q_true(q: &HashMap<String, String>, k: &str) -> bool {
@@ -456,15 +465,12 @@ pub async fn cancel_many(State(app): State<App>, who: ReqAuth, Query(q): Query<H
         Some(_) => None,
         None => {
             let id = super::threads::resolve_thread_id(&app, thread_id.as_deref().unwrap_or_default()).await?;
-            for id in &run_ids {
-                validate_uuid(id, "run")?;
+            for run_id in &mut run_ids {
+                *run_id = resolve_run_id(&app, &id, run_id).await?;
             }
             Some(id)
         }
     };
-    // the ids as stored, from any spelling upstream's `UUID()` takes
-    let canonical = |id: &str| uuid::Uuid::parse_str(id).map_or_else(|_| id.to_string(), |u| u.to_string());
-    run_ids = run_ids.iter().map(|r| canonical(r)).collect();
     let action = cancel_action(&q);
     let value = json!({"thread_id": thread_id, "action": q.get("action").map_or("interrupt", String::as_str), "metadata": {"run_ids": b.get("run_ids"), "status": b.get("status")}});
     let (filter, _) = app.authorize(&who, "threads", "update", value).await?;

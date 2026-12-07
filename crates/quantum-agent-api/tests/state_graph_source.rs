@@ -1,8 +1,5 @@
-//! On Postgres a thread's state is read with its latest run's graph, as upstream's Postgres
-//! runtime reads it (`SELECT kwargs->'config'->'configurable'->>'graph_id' FROM run WHERE
-//! thread_id = $1 ORDER BY run_id DESC LIMIT 1` beside the thread, on every state read), not
-//! with the `graph_id` in the thread's metadata, which a client can change (upstream production
-//! image).
+//! Read a thread's state with the latest run's graph instead of trusting client-editable
+//! thread metadata. Quantum Agent orders by insertion because AG-UI run IDs can be opaque.
 
 use std::sync::Arc;
 use std::time::Duration;

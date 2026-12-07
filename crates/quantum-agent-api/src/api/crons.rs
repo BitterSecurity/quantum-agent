@@ -73,7 +73,13 @@ async fn put(app: &App, who: &ReqAuth, thread_id: Option<String>, mut b: Map<Str
             "invalid_input: payload must contain assistant_id",
         ));
     };
-    let assistant_id = canonical_uuid(app.assistant_id(&aid_raw));
+    let requested = app.assistant_id(&aid_raw);
+    let canonical = canonical_uuid(requested.clone());
+    let assistant_id = if canonical != requested && app.meta.assistant_get(&requested).await?.is_some() {
+        requested
+    } else {
+        canonical
+    };
     payload.insert("assistant_id".into(), json!(assistant_id));
     referenced_records_visible(
         app,
