@@ -135,20 +135,28 @@ def render_overview(server, embedded):
         "",
         "## Server throughput at the same CPU target",
         "",
+        "The busier API or queue component targets 80% of a 1 vCPU request. "
+        "Each implementation has its own offered rate and worker job limit.",
+        "",
         f"| Workload | Metric | {PYTHON} | {QUANTUM} | Quantum Agent difference |",
         "| --- | --- | ---: | ---: | --- |",
     ]
     capacity = {}
     for w in ("w1", "w2"):
-        py, qa = [median(numbers(rows, "achieved_rate")) for rows in pick(server, "cpu-target", w)]
+        cohorts = pick(server, "cpu-target", w)
+        py, qa = [median(numbers(rows, "achieved_rate")) for rows in cohorts]
         capacity[w] = py, qa
         lines.append(f"| {w.upper()} | Completed runs/s | {py:.2f} | {qa:.2f} | {qa / py:.2f}× as many |")
+        offered = [median(numbers(rows, "target_rate")) for rows in cohorts]
+        limits = [median(numbers(rows, "worker_jobs")) for rows in cohorts]
+        lines.append(f"| {w.upper()} | Offered runs/s | {offered[0]:.2f} | {offered[1]:.2f} | — |")
+        lines.append(f"| {w.upper()} | Worker job limit | {limits[0]:.0f} | {limits[1]:.0f} | — |")
     lines += [
         "",
         "## Estimated cloud compute cost",
         "",
-        "AWS Fargate Linux/x86 in US East (N. Virginia). Each API + queue pair requests "
-        "4 vCPU and 8 GiB in total. Prices are from the [AWS example](https://aws.amazon.com/fargate/pricing/#Pricing_Examples), "
+        "AWS Fargate Linux/x86 in US East (N. Virginia). The model uses the benchmark container limits "
+        "as Fargate requests: 4 vCPU and 8 GiB for each API + queue pair. Prices are from the [AWS example](https://aws.amazon.com/fargate/pricing/#Pricing_Examples), "
         "checked December 8, 2026. Cost uses measured completions at the CPU target above.",
         "",
         f"| Workload | Scenario | {PYTHON} | {QUANTUM} | Modeled savings |",

@@ -27,14 +27,20 @@ One offered run/s per deployment. W1 makes three mock model calls and W2 makes n
 
 ## Server throughput at the same CPU target
 
+The busier API or queue component targets 80% of a 1 vCPU request. Each implementation has its own offered rate and worker job limit.
+
 | Workload | Metric | Python LangGraph | Quantum Agent¹ | Quantum Agent difference |
 | --- | --- | ---: | ---: | --- |
 | W1 | Completed runs/s | 1.88 | 15.14 | 8.08× as many |
+| W1 | Offered runs/s | 1.89 | 14.92 | — |
+| W1 | Worker job limit | 24 | 189 | — |
 | W2 | Completed runs/s | 1.06 | 9.75 | 9.21× as many |
+| W2 | Offered runs/s | 1.10 | 9.83 | — |
+| W2 | Worker job limit | 37 | 326 | — |
 
 ## Estimated cloud compute cost
 
-AWS Fargate Linux/x86 in US East (N. Virginia). Each API + queue pair requests 4 vCPU and 8 GiB in total. Prices are from the [AWS example](https://aws.amazon.com/fargate/pricing/#Pricing_Examples), checked December 8, 2026. Cost uses measured completions at the CPU target above.
+AWS Fargate Linux/x86 in US East (N. Virginia). The model uses the benchmark container limits as Fargate requests: 4 vCPU and 8 GiB for each API + queue pair. Prices are from the [AWS example](https://aws.amazon.com/fargate/pricing/#Pricing_Examples), checked December 8, 2026. Cost uses measured completions at the CPU target above.
 
 | Workload | Scenario | Python LangGraph | Quantum Agent¹ | Modeled savings |
 | --- | --- | ---: | ---: | ---: |
