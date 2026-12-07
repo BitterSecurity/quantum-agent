@@ -181,6 +181,24 @@ async fn dormant_graph_toggle_controls_search_and_runs_without_erasing_assistant
     assert!(app.meta.assistant_get(&id).await.unwrap().is_some());
     let (status, _) = request(&router, "GET", &format!("/assistants/{id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    for (method, suffix, body) in [
+        ("PATCH", "", json!({"name":"changed"})),
+        ("POST", "/versions", json!({})),
+        ("POST", "/latest", json!({"version":1})),
+    ] {
+        let (status, _) = request(
+            &router,
+            method,
+            &format!("/assistants/{id}{suffix}"),
+            Some(body),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "{method} /assistants/{{id}}{suffix}"
+        );
+    }
     let (status, _) = request(&router, "GET", &format!("/assistants/{custom_id}"), None).await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = request(

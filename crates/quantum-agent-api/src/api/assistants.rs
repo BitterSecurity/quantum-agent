@@ -158,7 +158,7 @@ pub async fn update(State(app): State<App>, who: ReqAuth, Path(id): Path<String>
     let updated = app
         .meta
         .assistant_update(&id, &mut |a: &mut Assistant| {
-            if !passes(&a.metadata, filter.as_ref()) {
+            if app.hidden_default_assistant(a) || !passes(&a.metadata, filter.as_ref()) {
                 return false;
             }
             if let Some(g) = graph_id {
@@ -229,7 +229,7 @@ pub async fn versions(State(app): State<App>, who: ReqAuth, Path(id): Path<Strin
     let (filter, _) = app.authorize(&who, "assistants", "read", json!({"assistant_id": id})).await?;
     let versions = app
         .meta
-        .assistant_versions(&id, &|a: &Assistant| passes(&a.metadata, filter.as_ref()))
+        .assistant_versions(&id, &|a: &Assistant| !app.hidden_default_assistant(a) && passes(&a.metadata, filter.as_ref()))
         .await?
         .ok_or_else(|| app.worded(ApiError::not_found_generic(), || format!("Assistant {id} not found")))?;
     let md = field(&b, "metadata").cloned();
@@ -249,7 +249,7 @@ pub async fn set_latest(State(app): State<App>, who: ReqAuth, Path(id): Path<Str
     let b = body_valid(&body, "AssistantVersionChange")?;
     let version = field_i64(&b, "version", 0);
     let (filter, _) = app.authorize(&who, "assistants", "update", json!({"assistant_id": id, "version": version})).await?;
-    match app.meta.assistant_set_latest(&id, version, &|a: &Assistant| passes(&a.metadata, filter.as_ref())).await? {
+    match app.meta.assistant_set_latest(&id, version, &|a: &Assistant| !app.hidden_default_assistant(a) && passes(&a.metadata, filter.as_ref())).await? {
         SetLatest::Set(a) => Ok(ok(as_answer(&app, a.to_json()))),
         SetLatest::NoAssistant => Err(app.worded(ApiError::not_found(format!("Assistant {id} not found")), || format!("assistant {id} version {version} not found"))),
         SetLatest::NoVersion => Err(app.worded(ApiError::not_found(format!("Version {version} not found for assistant {id}")), || format!("assistant {id} version {version} not found"))),
