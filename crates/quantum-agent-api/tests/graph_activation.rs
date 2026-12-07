@@ -269,6 +269,57 @@ async fn failed_first_activation_keeps_graph_hidden_and_leaves_no_default_assist
 }
 
 #[tokio::test]
+async fn batch_activation_failure_does_not_partly_enable_graphs() {
+    let mut setup = Setup::default();
+    let ready = testing::counter(&["ready"], 0);
+    setup
+        .dormant_graph("ready", move || ready(&CompileOverrides::default()))
+        .unwrap();
+    let other = testing::counter(&["other"], 0);
+    setup
+        .dormant_graph("other", move || other(&CompileOverrides::default()))
+        .unwrap();
+    setup
+        .dormant_graph("broken", || -> Result<Graph, Fail> {
+            Err(fail("ValueError", "graph setup failed"))
+        })
+        .unwrap();
+    let app = AppState::new(ServerConfig::in_memory(setup.graphs)).await;
+
+    assert!(
+        app.set_graphs_active(&["ready", "broken"], true)
+            .await
+            .is_err()
+    );
+    assert!(!app.graphs.is_active("ready"));
+    assert!(!app.graphs.is_active("broken"));
+    assert!(app.assistant("ready").await.unwrap().is_none());
+    assert_eq!(
+        app.set_graphs_active(&["ready", "other"], true).await.unwrap(),
+        vec![true, true]
+    );
+    assert!(app.graphs.is_active("ready"));
+    assert!(app.graphs.is_active("other"));
+    assert_eq!(
+        app.set_graphs_active(&["ready"], true).await.unwrap(),
+        vec![false]
+    );
+
+    assert!(
+        app.set_graphs_active(&["ready", "missing"], false)
+            .await
+            .is_err()
+    );
+    assert!(app.graphs.is_active("ready"));
+    assert!(
+        app.set_graphs_active(&["ready", "ready"], false)
+            .await
+            .is_err()
+    );
+    assert!(app.graphs.is_active("ready"));
+}
+
+#[tokio::test]
 async fn initially_enabled_graph_is_registered_with_its_default_assistant() {
     let mut setup = Setup::default();
     let graph = testing::counter(&["ready"], 0);
