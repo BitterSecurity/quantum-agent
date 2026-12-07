@@ -84,12 +84,47 @@ pub struct SummarizationMiddleware {
     /// `trim_tokens_to_summarize` (`None`: no trimming, `create_summarization_middleware`'s
     /// default; the class's own default is 4000).
     pub trim_tokens_to_summarize: Option<i64>,
+    /// Optional observer. Install a request-local observer on a request-local
+    /// middleware clone when the callback captures mutable state.
+    pub observer: Option<SummarizationObserver>,
 }
 
 /// A custom summarizer (`summarizer=` a function or `Runnable`): the messages to summarize in,
 /// the summary out (a string; anything else is a `TypeError`).
 pub type SummarizerFn =
     std::sync::Arc<dyn Fn(Vec<Value>) -> BoxFut<Result<Value, Fail>> + Send + Sync>;
+
+/// Milestones in one summarization wrapper call. The main-generation event is emitted
+/// before the first call to the next model middleware, including the no-compaction path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SummarizationStage {
+    CheckStarted,
+    MainGenerationStarted,
+    SummarizerFailed,
+}
+
+/// Observes one wrapper call. Callers can capture request-local state in the closure.
+pub type SummarizationObserver = Arc<dyn Fn(SummarizationStage, &ModelCall) + Send + Sync>;
+
+struct SummaryTrace {
+    observer: Option<SummarizationObserver>,
+    main_started: bool,
+}
+
+impl SummaryTrace {
+    fn emit(&self, stage: SummarizationStage, request: &ModelCall) {
+        if let Some(observer) = &self.observer {
+            observer(stage, request);
+        }
+    }
+
+    fn before_main(&mut self, request: &ModelCall) {
+        if !self.main_started {
+            self.main_started = true;
+            self.emit(SummarizationStage::MainGenerationStarted, request);
+        }
+    }
+}
 
 /// `_OFFLOAD_FAILED_PLACEHOLDER`.
 const OFFLOAD_FAILED_PLACEHOLDER: &str = "<image error=\"failed_to_offload\" />";
@@ -144,6 +179,7 @@ impl SummarizationMiddleware {
             summary_model: None,
             summarizer: None,
             trim_tokens_to_summarize: None,
+            observer: None,
         }
     }
 
@@ -160,6 +196,7 @@ impl SummarizationMiddleware {
             summary_model: None,
             summarizer: None,
             trim_tokens_to_summarize: None,
+            observer: None,
         }
     }
 
@@ -766,6 +803,7 @@ impl SummarizationMiddleware {
         next: Next<'a>,
         mut error: bool,
         rejected: Option<ModelCall>,
+        trace: &mut SummaryTrace,
     ) -> Result<(ModelResult, Vec<Value>, Map<String, Value>), Fail> {
         let mut original = rejected.unwrap_or_else(|| req.clone());
         let mut files = Map::new();
@@ -783,6 +821,7 @@ impl SummarizationMiddleware {
                 req.messages = Arc::new(msgs);
                 self.check_reduction(&original, &req, error)?;
             }
+            trace.before_main(&req);
             match next.run(req.clone()).await {
                 Ok(r) => return Ok((r, replacements, files)),
                 Err(e) if is_context_overflow(&e) => {
@@ -1316,6 +1355,11 @@ impl Middleware for SummarizationMiddleware {
         next: Next<'a>,
     ) -> Fut<'a, Result<ModelResult, Fail>> {
         Box::pin(async move {
+            let mut trace = SummaryTrace {
+                observer: self.observer.clone(),
+                main_started: false,
+            };
+            trace.emit(SummarizationStage::CheckStarted, &req);
             let event = req.state.get(EVENT_KEY).cloned();
             let effective = match apply_event(&req.messages, event.as_ref()) {
                 Cow::Borrowed(_) => req.messages.clone(),
@@ -1335,6 +1379,7 @@ impl Middleware for SummarizationMiddleware {
             if !should {
                 let mut r = req.clone();
                 r.messages = effective.clone();
+                trace.before_main(&r);
                 match next.run(r).await {
                     Ok(res) => return Ok(res),
                     Err(e) if is_context_overflow(&e) => overflow = true,
@@ -1345,7 +1390,9 @@ impl Middleware for SummarizationMiddleware {
             if cutoff == 0 {
                 let mut r = req.clone();
                 r.messages = effective;
-                let (res, reps, files) = self.call_with_budget(r, next, overflow, None).await?;
+                let (res, reps, files) = self
+                    .call_with_budget(r, next, overflow, None, &mut trace)
+                    .await?;
                 return Ok(with_updates(res, reps, files));
             }
             let (to_sum, kept) = effective.split_at(cutoff);
@@ -1358,7 +1405,15 @@ impl Middleware for SummarizationMiddleware {
             // upload inline media once so both the history file and the summary see references
             let (to_sum, _failed_media) = self.offload_inline_media(&mut cx, to_sum).await;
             let file_path = self.offload(&mut cx, &to_sum, &session).await;
-            let summary = self.create_summary(&req.model, &to_sum).await?;
+            let summary = match self.create_summary(&req.model, &to_sum).await {
+                Ok(summary) => summary,
+                Err(error) => {
+                    if !trace.main_started {
+                        trace.emit(SummarizationStage::SummarizerFailed, &req);
+                    }
+                    return Err(error);
+                }
+            };
             let summary_msg = Self::summary_message(&summary, file_path.as_deref());
             let state_msgs = msg_list(req.state.get("messages"));
             let state_cutoff = Self::state_cutoff(event.as_ref(), cutoff, &state_msgs);
@@ -1378,7 +1433,7 @@ impl Middleware for SummarizationMiddleware {
             msgs.extend(kept.iter().map(drop_bound_reasoning));
             r.messages = Arc::new(msgs);
             let (mut res, reps, more_files) = self
-                .call_with_budget(r, next, overflow, Some(rejected))
+                .call_with_budget(r, next, overflow, Some(rejected), &mut trace)
                 .await?;
             let mut files = cx.pending;
             files.extend(more_files);

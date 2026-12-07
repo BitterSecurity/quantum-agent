@@ -37,7 +37,9 @@ pub use middleware::memory::MemoryMiddleware;
 pub use middleware::permissions::FilesystemPermission;
 pub use middleware::rubric::RubricMiddleware;
 pub use middleware::subagents::{CompiledSubAgent, SubAgentMiddleware};
-pub use middleware::summarization::{Size, SummarizationMiddleware};
+pub use middleware::summarization::{
+    Size, SummarizationMiddleware, SummarizationObserver, SummarizationStage,
+};
 pub use profiles::{GeneralPurposeSubagentProfile, HarnessProfile, register_harness_profile};
 pub use quantum_agent;
 pub use quantum_agent_llm;

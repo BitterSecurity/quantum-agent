@@ -22,5 +22,6 @@ pub use rubric::{GRADER_SYSTEM_PROMPT, RUBRIC_GRADER_MESSAGE_SOURCE, RubricMiddl
 pub use skills::{SkillToolResolver, SkillsMiddleware};
 pub use subagents::{CompiledSubAgent, SubAgentMiddleware};
 pub use summarization::{
-    SummarizationMiddleware, SummarizationToolMiddleware, default_summary_prompt,
+    SummarizationMiddleware, SummarizationObserver, SummarizationStage,
+    SummarizationToolMiddleware, default_summary_prompt,
 };

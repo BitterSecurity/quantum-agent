@@ -18,7 +18,7 @@ pub use crate::middleware::filesystem::shell_tool;
 pub use crate::middleware::{
     AsyncSubAgent, AsyncSubAgentMiddleware, CompiledSubAgent, FilesystemMiddleware,
     FilesystemPermission, MemoryMiddleware, RubricMiddleware, SkillsMiddleware, SubAgent,
-    SubAgentMiddleware, SummarizationMiddleware,
+    SubAgentMiddleware, SummarizationMiddleware, SummarizationObserver, SummarizationStage,
 };
 pub use crate::{
     AgentOpts, InterruptOn, ModelInfo, QuantumAgentOpts, TodoListMiddleware, create_quantum_agent,

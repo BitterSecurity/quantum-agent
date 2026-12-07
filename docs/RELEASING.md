@@ -9,7 +9,7 @@ checks version changes but has no registry credentials or publish step.
 1. After the maintainer chooses a version, create `release/v<VERSION>` from the
    latest `main`. Use a stable `X.Y.Z` version greater than the version on `main`.
 2. Set `workspace.package.version` in `Cargo.toml` to that version. Update the
-   README installation example and move the relevant `CHANGELOG.md` entries
+   README installation example and move the relevant `CHAGELOG.md` entries
    from Unreleased into a dated version section. Run `cargo update --workspace`
    and commit `Cargo.lock`.
 3. Confirm that every Quantum Agent dependency's exact `version` exists on
