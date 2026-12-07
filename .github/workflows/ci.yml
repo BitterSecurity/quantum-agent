@@ -50,3 +50,12 @@ jobs:
         run: cargo install cargo-hack --version 0.6.47 --locked
       - name: Verify workspace
         run: bash tools/check.sh --services
+      - name: Verify benchmark tables and runner
+        run: |
+          python3 benchmarks/archived-comparison/render.py --check
+          python3 -m venv "$RUNNER_TEMP/benchmark-venv"
+          bench_python="$RUNNER_TEMP/benchmark-venv/bin/python"
+          "$bench_python" -m pip install -r benchmarks/paired/requirements.txt
+          cargo build --locked -p quantum-agent-examples --bin checkpoint_benchmark
+          "$bench_python" benchmarks/paired/compare.py --rust-bin target/debug/checkpoint_benchmark \
+            --trials 1 --out "$RUNNER_TEMP/benchmark-smoke"
