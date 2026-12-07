@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Include graph configuration in all three Harness templates so projects scaffolded by `quantum-agent new` can run with `quantum-agent dev`.
+
 ## 0.0.2 (2026-12-07)
 
 - Make `create_quantum_agent(model, AgentOpts)` the tool-free composition entry point. The former preassembled constructor is now `create_quantum_agent_preset(model, QuantumAgentOpts)`. When upgrading from 0.0.1, rename calls that pass `QuantumAgentOpts` to `create_quantum_agent_preset`.

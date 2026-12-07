@@ -99,6 +99,8 @@ if want templates; then
   [ "$(sort <<<"$ids")" = "$(sort <<<"$dirs")" ] || { echo "templates/index.json ids differ from the templates/ directories" >&2; exit 1; }
   rustfmt --edition 2024 --check templates/*/src/*.rs
   for id in $ids; do
+    jq -e '.graphs.agent == ".:build_graph" and .env == ".env"' "templates/$id/quantum-agent.json" >/dev/null ||
+      { echo "Template $id must configure the agent graph and .env" >&2; exit 1; }
     tools/consumer-check.sh --dir "templates/$id"
     tools/consumer-check.sh --dir "templates/$id" clippy --all-targets -- -D warnings
   done

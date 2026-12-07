@@ -1,0 +1,6 @@
+{
+  "graphs": {
+    "agent": ".:build_graph"
+  },
+  "env": ".env"
+}

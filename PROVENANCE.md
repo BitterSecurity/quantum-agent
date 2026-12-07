@@ -8,10 +8,10 @@ The Rust library was developed in a separate repository and imported into this s
 
 | Python source | Rust location |
 |---|---|
-| `deepagents.create_deep_agent` | `quantum_agent_harness::create_quantum_agent` |
+| `deepagents.create_deep_agent` | `quantum_agent_harness::create_quantum_agent_preset` |
 | `deepagents.backends` | `quantum_agent_harness::backends` |
 | `deepagents.middleware` | `quantum_agent_harness::middleware` |
-| `langchain.agents.create_agent` | `quantum_agent_harness::agents::create_agent` |
+| `langchain.agents.create_agent` | `quantum_agent_harness::create_quantum_agent` |
 | LangGraph runtime | [Quantum Agent](https://github.com/BitterSecurity/quantum-agent) |
 
 The `apps/fs-agent/tasks/fixture` directory is a snapshot of [python-dotenv 1.1.1](https://github.com/theskumar/python-dotenv). Its BSD-style license and copyright notice are retained in [the fixture's LICENSE](apps/fs-agent/tasks/fixture/LICENSE). The fixture is used for comparison tests and is not part of the Rust crate.
