@@ -10,6 +10,13 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # redis 1.x removed ConnectionManagerConfig::set_factor and changed
+      # connection types, which breaks cluster_redis.rs. The 1.x migration is
+      # its own change; dependabot should not keep reopening the bump.
+      # See RUSTSEC-independent failure on dependabot/cargo/redis-1.8.3.
+      - dependency-name: "redis"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
