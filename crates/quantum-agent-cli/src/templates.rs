@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::project::toml_str;
-use crate::source::{GitRef, Source};
+use crate::source::{GitRef, Source, registry_version};
 
 pub const HARNESS_REPOSITORY: &str = "https://github.com/BitterSecurity/quantum-agent-harness";
 
@@ -75,15 +75,12 @@ impl Drop for TempDir {
     }
 }
 
-/// A harness checkout at one commit: its templates and the QuantumAgent it is built on.
+/// A harness checkout at one commit and its templates.
 pub struct Harness {
     checkout: TempDir,
     url: String,
     /// The resolved commit, written as the generated `quantum-agent-harness` `rev`.
     rev: String,
-    /// The harness's own `quantum-agent` dependency, which the generated project repeats so its
-    /// server links the engine the harness is built on.
-    quantum_agent: Source,
     templates: Vec<Listed>,
 }
 
@@ -142,18 +139,6 @@ impl Harness {
         git(dir, &["checkout", "--quiet", "--detach", &commit, "--"]).with_context(what)?;
         let rev = git(dir, &["rev-parse", "HEAD"])?;
         let at_rev = || format!("{}@{rev}", r.url);
-        let quantum_agent = Source::of_crate(&dir.join("crates/quantum-agent-harness"))
-            .and_then(|s| {
-                s.context("its quantum-agent-harness crate does not depend on quantum-agent")
-            })
-            .with_context(at_rev)?;
-        if !matches!(quantum_agent, Source::Git { .. }) {
-            bail!(
-                "{}: its quantum-agent-harness crate takes QuantumAgent from a path ({quantum_agent}); \
-                 a generated project can only pin a git revision",
-                at_rev()
-            );
-        }
         let text = std::fs::read_to_string(dir.join("templates/index.json"))
             .with_context(|| format!("{}: no templates/index.json", at_rev()))?;
         let templates =
@@ -162,9 +147,27 @@ impl Harness {
             checkout,
             url: r.url.clone(),
             rev,
-            quantum_agent,
             templates,
         })
+    }
+
+    /// The harness crate's own `quantum-agent` dependency, which a git-form template repeats so
+    /// its server links the engine the harness is built on.
+    fn engine(&self) -> Result<Source> {
+        let at_rev = || format!("{}@{}", self.url, self.rev);
+        let engine = Source::of_crate(&self.checkout.0.join("crates/quantum-agent-harness"))
+            .and_then(|s| {
+                s.context("its quantum-agent-harness crate does not depend on quantum-agent")
+            })
+            .with_context(at_rev)?;
+        if let Source::CratesDir(_) = engine {
+            bail!(
+                "{}: its quantum-agent-harness crate takes QuantumAgent from a path ({engine}); \
+                 a template pinned to a harness commit cannot repeat a path",
+                at_rev()
+            );
+        }
+        Ok(engine)
     }
 
     fn find(&self, id: &str) -> Option<&Listed> {
@@ -294,9 +297,75 @@ pub fn render(t: &Template, project_dir: &Path, source: &Source) -> Vec<(PathBuf
     ]
 }
 
-/// A harness template's files, its `Cargo.toml` pinned to the fetched commit and to the
-/// harness's QuantumAgent.
-fn render_harness(h: &Harness, t: &Listed, project_dir: &Path) -> Result<Vec<(PathBuf, String)>> {
+/// How a harness template's `Cargo.toml` takes the harness and QuantumAgent.
+#[derive(Debug, PartialEq)]
+enum Deps {
+    /// `quantum-agent-harness = { git = … }`: pinned to the fetched commit, followed by the
+    /// harness's own `quantum-agent`.
+    Git { harness: Source, engine: Source },
+    /// crates.io requirements for both, kept as the template writes them.
+    Registry { harness: String, engine: String },
+}
+
+impl Deps {
+    /// Classify the template manifest; `git` gives the harness commit and its engine, and runs
+    /// only for the git form.
+    fn parse(text: &str, git: impl FnOnce() -> Result<(Source, Source)>) -> Result<Deps> {
+        let doc: toml::Table = toml::from_str(text)?;
+        let dep = |k: &str| doc.get("dependencies").and_then(|d| d.get(k));
+        let harness = dep("quantum-agent-harness").context(
+            "no `quantum-agent-harness` dependency (a crates.io version or `{ git = … }`)",
+        )?;
+        if let Some(harness) = registry_version(harness) {
+            let engine = dep("quantum-agent").and_then(registry_version).context(
+                "it takes quantum-agent-harness from crates.io, so it must also declare `quantum-agent` \
+                 as a crates.io version (the release that harness version is built on)",
+            )?;
+            return Ok(Deps::Registry {
+                harness: harness.to_string(),
+                engine: engine.to_string(),
+            });
+        }
+        if !harness
+            .as_table()
+            .is_some_and(|t| t.keys().all(|k| k == "git"))
+        {
+            bail!(
+                "its quantum-agent-harness dependency has keys besides `git`: the CLI pins it to the fetched commit"
+            );
+        }
+        if dep("quantum-agent").is_some() {
+            bail!("it declares quantum-agent: the CLI adds the harness's own");
+        }
+        let (harness, engine) = git()?;
+        Ok(Deps::Git { harness, engine })
+    }
+
+    fn engine(&self) -> Source {
+        match self {
+            Deps::Git { engine, .. } => engine.clone(),
+            Deps::Registry { engine, .. } => Source::Registry {
+                version: engine.clone(),
+            },
+        }
+    }
+
+    fn sources(&self) -> Vec<String> {
+        match self {
+            Deps::Git { harness, engine } => vec![
+                format!("quantum-agent-harness from {harness}"),
+                format!("QuantumAgent from {engine} (the harness's)"),
+            ],
+            Deps::Registry { harness, engine } => vec![
+                format!("quantum-agent-harness {harness} from crates.io"),
+                format!("quantum-agent {engine} from crates.io"),
+            ],
+        }
+    }
+}
+
+/// A harness template's files, unchanged, and how its manifest takes its crates.
+fn read_template(h: &Harness, t: &Listed) -> Result<(Vec<(PathBuf, String)>, Deps)> {
     let root = h.checkout.0.join("templates").join(&t.id);
     let mut files = Vec::new();
     let mut todo = vec![root.clone()];
@@ -318,49 +387,21 @@ fn render_harness(h: &Harness, t: &Listed, project_dir: &Path) -> Result<Vec<(Pa
         }
     }
     let manifest = files
-        .iter_mut()
+        .iter()
         .find(|(p, _)| p == Path::new("Cargo.toml"))
         .with_context(|| format!("template `{}` has no Cargo.toml", t.id))?;
-    manifest.1 = pin_manifest(
-        &manifest.1,
-        &crate_name(project_dir),
-        &h.source(),
-        &h.quantum_agent,
-    )
-    .with_context(|| format!("template `{}`: Cargo.toml", t.id))?;
+    let deps = Deps::parse(&manifest.1, || Ok((h.source(), h.engine()?)))
+        .with_context(|| format!("template `{}`: Cargo.toml", t.id))?;
     if !files.iter().any(|(p, _)| p == Path::new(".env")) {
         files.push((".env".into(), String::new()));
     }
     files.sort();
-    Ok(files)
+    Ok((files, deps))
 }
 
-/// Rename the package and pin `quantum-agent-harness = { git = … }` to `harness`, adding
-/// `quantum-agent` from `quantum_agent` after it.
-fn pin_manifest(
-    text: &str,
-    name: &str,
-    harness: &Source,
-    quantum_agent: &Source,
-) -> Result<String> {
-    let doc: toml::Table = toml::from_str(text)?;
-    let spec = doc
-        .get("dependencies")
-        .and_then(|d| d.get("quantum-agent-harness"))
-        .and_then(toml::Value::as_table)
-        .context("no `quantum-agent-harness = { git = … }` dependency")?;
-    if spec.keys().any(|k| k != "git") {
-        bail!(
-            "its quantum-agent-harness dependency has keys besides `git`: the CLI pins it to the fetched commit"
-        );
-    }
-    if doc
-        .get("dependencies")
-        .and_then(|d| d.get("quantum-agent"))
-        .is_some()
-    {
-        bail!("it declares quantum-agent: the CLI adds the harness's own");
-    }
+/// Rename the package; for the git form, also pin `quantum-agent-harness` to the fetched commit
+/// and add the harness's `quantum-agent` after it.
+fn pin_manifest(text: &str, name: &str, deps: &Deps) -> Result<String> {
     let here = Path::new(".");
     let mut out = String::new();
     let mut section = String::new();
@@ -371,14 +412,17 @@ fn pin_manifest(
         } else if section == "[package]" && key == "name" {
             out.push_str(&format!("name = {}\n", toml_str(name)));
             continue;
-        } else if section == "[dependencies]" && key == "quantum-agent-harness" {
+        } else if let Deps::Git { harness, engine } = deps
+            && section == "[dependencies]"
+            && key == "quantum-agent-harness"
+        {
             out.push_str(&format!(
                 "quantum-agent-harness = {}\n",
                 harness.dependency("quantum-agent-harness", here, "")
             ));
             out.push_str(&format!(
                 "quantum-agent = {}\n",
-                quantum_agent.dependency("quantum-agent", here, "")
+                engine.dependency("quantum-agent", here, "")
             ));
             continue;
         }
@@ -410,6 +454,12 @@ impl Choice<'_> {
             Choice::Harness(_, t) => (&t.id, &t.name, &t.description),
         }
     }
+}
+
+/// The template `new` writes, with its QuantumAgent decided before the directory is created.
+enum Plan<'a> {
+    BuiltIn(&'static Template, Source),
+    Harness(&'a Listed, Vec<(PathBuf, String)>, Deps),
 }
 
 /// What `new` wrote and where its dependencies come from.
@@ -472,36 +522,42 @@ pub fn create_new(
         (None, None) if interactive => choices.swap_remove(choose_template(&choices)?),
         (None, None) => Choice::BuiltIn(&TEMPLATES[0]),
     };
-    if let Choice::Harness(h, t) = &choice
-        && let Some(o) = source.filter(|o| !o.same_as(&h.quantum_agent))
-    {
-        bail!(
-            "template `{}` is built on quantum-agent-harness {}, which pins QuantumAgent {}; \
-             --quantum-agent/--quantum-agent-rev give {o}, and one server links one engine: drop them",
-            t.id,
-            h.rev,
-            h.quantum_agent
-        );
-    }
+    let plan = match choice {
+        Choice::BuiltIn(t) => Plan::BuiltIn(
+            t,
+            source
+                .cloned()
+                .unwrap_or_else(|| Source::built_in(crate::source::BUILD_REV)),
+        ),
+        Choice::Harness(h, t) => {
+            let (files, deps) = read_template(h, t)?;
+            let engine = deps.engine();
+            if let Some(o) = source.filter(|o| !o.same_as(&engine)) {
+                bail!(
+                    "template `{}` pins QuantumAgent {engine} ({}); --quantum-agent/--quantum-agent-rev give {o}, \
+                     and one server links one engine: drop them",
+                    t.id,
+                    deps.sources()[0],
+                );
+            }
+            Plan::Harness(t, files, deps)
+        }
+    };
     std::fs::create_dir_all(&dir)?;
     let dir = std::fs::canonicalize(&dir)?;
-    let (files, sources) = match choice {
-        Choice::BuiltIn(t) => {
-            let source = source.cloned().or_else(|| Source::built_in(crate::source::BUILD_REV)).context(
-                "this quantum-agent binary was not built from a git checkout, so it has no QuantumAgent commit to pin: \
-                 pass --quantum-agent <PATH|GIT-URL> and/or --quantum-agent-rev <REV>",
-            )?;
-            (
-                render(t, &dir, &source),
-                vec![format!("QuantumAgent from {source}")],
-            )
-        }
-        Choice::Harness(h, t) => {
-            let sources = vec![
-                format!("quantum-agent-harness from {}", h.source()),
-                format!("QuantumAgent from {} (the harness's)", h.quantum_agent),
-            ];
-            (render_harness(h, t, &dir)?, sources)
+    let (files, sources) = match plan {
+        Plan::BuiltIn(t, source) => (
+            render(t, &dir, &source),
+            vec![format!("QuantumAgent from {source}")],
+        ),
+        Plan::Harness(t, mut files, deps) => {
+            if let Some((_, manifest)) =
+                files.iter_mut().find(|(p, _)| p == Path::new("Cargo.toml"))
+            {
+                *manifest = pin_manifest(manifest, &crate_name(&dir), &deps)
+                    .with_context(|| format!("template `{}`: Cargo.toml", t.id))?;
+            }
+            (files, deps.sources())
         }
     };
     for (rel, content) in files {
@@ -607,6 +663,13 @@ mod tests {
             cargo_config["env"]["LIBSQLITE3_FLAGS"].as_str(),
             Some("-DHAVE_FDATASYNC=1")
         );
+        // a CLI installed from crates.io: the release of its own version
+        let crates_io = Source::Registry {
+            version: "=0.0.1".into(),
+        };
+        let files = render(find("new-project").unwrap(), proj, &crates_io);
+        let cargo = file(&files, "Cargo.toml");
+        assert!(cargo.contains("\nquantum-agent = \"=0.0.1\"\n"), "{cargo}");
         // a local checkout: path dependencies
         let files = render(
             find("new-project").unwrap(),
@@ -678,6 +741,15 @@ mod tests {
         }
 
         fn add_template(&self, id: &str, name: &str) {
+            self.add_template_with(
+                id,
+                name,
+                "quantum-agent-harness = { git = \"https://x/harness\" }\n",
+            );
+        }
+
+        /// A template whose `[dependencies]` start with `deps`.
+        fn add_template_with(&self, id: &str, name: &str, deps: &str) {
             let index = self.repo.join("templates/index.json");
             let mut list: Vec<Value> = std::fs::read_to_string(&index)
                 .map(|t| serde_json::from_str(&t).unwrap())
@@ -692,7 +764,7 @@ mod tests {
                 &t("Cargo.toml"),
                 &format!(
                     "[package]\nname = \"{id}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n\
-                     quantum-agent-harness = {{ git = \"https://x/harness\" }}\nserde_json = \"1\"\n"
+                     {deps}serde_json = \"1\"\n"
                 ),
             );
             self.write(&t("src/lib.rs"), "pub fn build_graph() {}\n");
@@ -928,7 +1000,11 @@ mod tests {
             url: "https://x/qa".into(),
             reference: GitRef::Rev("def".into()),
         };
-        let pin = |text: &str| pin_manifest(text, "app", &harness, &qa).map_err(|e| e.to_string());
+        let pin = |text: &str| {
+            Deps::parse(text, || Ok((harness.clone(), qa.clone())))
+                .and_then(|deps| pin_manifest(text, "app", &deps))
+                .map_err(|e| e.to_string())
+        };
         let ok = "[package]\nname = \"agent\"\n\n[dependencies]\nquantum-agent-harness = { git = \"https://x/h\" }\n";
         assert_eq!(
             pin(ok).unwrap(),
@@ -952,5 +1028,101 @@ mod tests {
         );
         let table = "[package]\nname = \"agent\"\n\n[dependencies.quantum-agent-harness]\ngit = \"https://x/h\"\n";
         assert!(pin(table).unwrap_err().contains("one per line"));
+        // crates.io: both requirements kept as written, only the package renamed
+        let registry = "[package]\nname = \"agent\"\n\n[dependencies]\nquantum-agent-harness = { version = \"0.0.3\" }\n\
+                        quantum-agent = \"=0.0.1\"\n";
+        assert_eq!(
+            pin(registry).unwrap(),
+            registry.replace("\"agent\"", "\"app\"")
+        );
+        assert_eq!(
+            Deps::parse(registry, || panic!("the git form only")).unwrap(),
+            Deps::Registry {
+                harness: "0.0.3".into(),
+                engine: "=0.0.1".into()
+            }
+        );
+        let git_engine = registry.replace("\"=0.0.1\"", "{ git = \"https://x/qa\" }");
+        for text in [
+            registry.replace("quantum-agent = \"=0.0.1\"\n", ""),
+            git_engine,
+        ] {
+            assert!(
+                pin(&text)
+                    .unwrap_err()
+                    .contains("must also declare `quantum-agent`"),
+                "{text}"
+            );
+        }
+    }
+
+    const REGISTRY_DEPS: &str = "quantum-agent-harness = \"0.0.3\"\nquantum-agent = \"=0.0.1\"\n";
+
+    #[test]
+    fn registry_template_keeps_its_versions() {
+        let f = Fixture::new();
+        // the harness workspace on a path engine does not matter to a crates.io template
+        f.write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"templates\"]\n\n[workspace.dependencies]\n\
+             quantum-agent = { path = \"vendor/qa/crates/quantum-agent\" }\n",
+        );
+        f.write(
+            "vendor/qa/crates/quantum-agent/Cargo.toml",
+            "[package]\nname = \"quantum-agent\"\nversion = \"0.0.1\"\n",
+        );
+        f.add_template_with("crates", "Crates", REGISTRY_DEPS);
+        f.commit();
+        let template = std::fs::read_to_string(f.repo.join("templates/crates/Cargo.toml")).unwrap();
+
+        let created = f.create("My App", "crates", None, None).unwrap();
+        let cargo = std::fs::read_to_string(created.dir.join("Cargo.toml")).unwrap();
+        assert_eq!(
+            cargo,
+            template.replace("name = \"crates\"", "name = \"my-app\"")
+        );
+        assert_eq!(
+            Source::of_crate(&created.dir).unwrap(),
+            Some(Source::Registry {
+                version: "=0.0.1".into()
+            })
+        );
+        assert_eq!(
+            created.sources,
+            [
+                "quantum-agent-harness 0.0.3 from crates.io",
+                "quantum-agent =0.0.1 from crates.io"
+            ]
+        );
+    }
+
+    #[test]
+    fn registry_template_checks_the_flags_against_its_engine() {
+        let f = Fixture::new();
+        f.add_template_with("crates", "Crates", REGISTRY_DEPS);
+        f.commit();
+        let same = Source::Registry {
+            version: "=0.0.1".into(),
+        };
+        assert!(f.create("same", "crates", Some(&same), None).is_ok());
+        let git = Source::Git {
+            url: "https://x/qa".into(),
+            reference: GitRef::Rev("abc".into()),
+        };
+        let e = format!(
+            "{:#}",
+            f.create("app", "crates", Some(&git), None).unwrap_err()
+        );
+        assert!(
+            e.contains("pins QuantumAgent crates.io quantum-agent =0.0.1")
+                && e.contains("give https://x/qa@abc"),
+            "{e}"
+        );
+        assert!(!f.work.join("app").exists());
+        f.add_template_with("bare", "Bare", "quantum-agent-harness = \"0.0.3\"\n");
+        f.commit();
+        let e = format!("{:#}", f.create("bare", "bare", None, None).unwrap_err());
+        assert!(e.contains("must also declare `quantum-agent`"), "{e}");
+        assert!(!f.work.join("bare").exists());
     }
 }

@@ -25,25 +25,26 @@ users are documented here. This is a compatibility guide, not a claim of complet
   function returning an `Arc<Graph>` that is also held elsewhere is served as is and refuses such
   runs.
 - Where `quantum-agent-api` comes from: the source of the graph crates' `quantum-agent`
-  dependency, copied into the server crate. The source is a git URL with its `rev`, `tag` or
-  `branch` copied exactly, a path (`quantum-agent-api` next to `quantum-agent`), or an entry of
-  `[workspace.dependencies]` that the crate inherits. A crates.io version is an error. Graph
+  dependency, copied into the server crate. The source is a crates.io version requirement
+  (`quantum-agent = "=0.0.1"`, or a table with `version` and no `git` or `path`) copied exactly, a
+  git URL with its `rev`, `tag` or `branch` copied exactly, a path (`quantum-agent-api` next to
+  `quantum-agent`), or an entry of `[workspace.dependencies]` that the crate inherits. Graph
   crates that name different sources are an error, because cargo would link two engines and the
   graph types would not match. Git URLs compare as cargo's (no trailing `/` or `.git`, github.com
-  case-insensitive). `--quantum-agent <PATH|GIT-URL>` (env `QUANTUM_AGENT`) is for `new`, and for
+  case-insensitive); crates.io requirements compare as written. `--quantum-agent <PATH|GIT-URL>` (env `QUANTUM_AGENT`) is for `new`, and for
   projects whose graph crates reach QuantumAgent only indirectly: when a crate declares a source,
   the crates' `Cargo.toml` decides, and a different override is an error naming both. A path
   names a checkout or its `crates` directory; `user@host:path` becomes `ssh://user@host/path`.
   `--quantum-agent-rev <REV>` (env `QUANTUM_AGENT_REV`) pins a git URL to a commit or tag (written
-  as `rev`, so a branch fails in cargo). Alone, it pins the public repository. A CLI installed
-  from crates.io has no embedded build revision; pass an explicit revision for reproducible
-  generated projects.
+  as `rev`, so a branch fails in cargo). Alone, it pins the public repository. Without either,
+  `new` uses the commit a CLI built from a git checkout embeds, and a CLI installed from
+  crates.io writes the crates.io release of its own version (`quantum-agent = "=<version>"`).
 
 ## Commands
 
 | upstream | Rust | notes |
 |---|---|---|
-| `new [PATH] --template` | same | The new crate uses the source named by `--quantum-agent` or `--quantum-agent-rev`. A CLI built from a Git checkout can use that checkout's revision; a crates.io installation has no embedded revision, so provide a public Git URL and revision for a reproducible project. The built-in `new-project-rust` template is available locally. Agent templates (`deep-agent`, `agent`, `react-agent`) are fetched from the public Quantum Agent Harness repository; `--harness-rev` pins that checkout. The generated manifest pins the Harness Git revision and uses the Quantum Agent source declared by that Harness checkout. A conflicting source override is rejected. |
+| `new [PATH] --template` | same | The built-in `new-project-rust` template uses the source named by `--quantum-agent` or `--quantum-agent-rev`; without them, a CLI built from a Git checkout pins that checkout's revision and a crates.io installation uses the crates.io release of its own version. Agent templates (`deep-agent`, `agent`, `react-agent`) are fetched from the public Quantum Agent Harness repository; `--harness-rev` pins that checkout. A template that takes `quantum-agent-harness` and `quantum-agent` as crates.io versions is copied with both requirements as written. A template that takes `quantum-agent-harness = { git = … }` gets the fetched Harness revision pinned and the Quantum Agent source declared by that Harness checkout added. A source override other than the template's Quantum Agent is rejected. |
 | `dev` | same | `cargo build` of the generated crate, then the binary runs in memory. See options below. |
 | `build -t TAG [DOCKER_BUILD_ARGS]` | same | Multi-stage Dockerfile (see Docker). |
 | `dockerfile SAVE_PATH [--add-docker-compose]` | same | The Dockerfile is built against a **staged context** (see Docker); the command prints the `docker build` line. |
@@ -139,8 +140,8 @@ use; the Rust server is a separate implementation that accepts the variable and 
   copies every needed crate directory into `root/`, **mirroring absolute paths**, so relative and
   absolute path dependencies resolve unchanged in the builder. The crates are the graph crates,
   `dependencies`, and their path dependencies, transitively. With a path source,
-  `quantum-agent-api` and its QuantumAgent checkout are copied too. With a git source, cargo
-  fetches QuantumAgent in the builder. Copies skip `target/`, `.git`, `.quantum-agent`, `node_modules`, `.venv` and env files
+  `quantum-agent-api` and its QuantumAgent checkout are copied too. With a crates.io or git
+  source, cargo fetches QuantumAgent in the builder. Copies skip `target/`, `.git`, `.quantum-agent`, `node_modules`, `.venv` and env files
   (`.env`, `.env.*` except `.env.example`) — upstream excludes `.env` through `.dockerignore`.
   Modification times are kept, so cargo's fingerprints stay valid in cached builds. Upstream uses
   the config directory plus `--build-context` for parent-directory dependencies instead.

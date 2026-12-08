@@ -1,7 +1,7 @@
 //! Where the QuantumAgent crates come from. The generated server crate depends on
 //! `quantum-agent-api` from the same source as the graph crates' `quantum-agent`, so one engine
-//! is linked: cargo treats two references of one git URL, or a git and a path copy, as different
-//! crates.
+//! is linked: cargo treats two references of one git URL, a git and a path copy, or a registry
+//! and a git copy, as different crates.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,10 @@ pub const BUILD_REV: Option<&str> = option_env!("QUANTUM_AGENT_BUILD_REV");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
+    /// crates.io, with the version requirement as written (`=0.0.1`, `0.0.1`).
+    Registry {
+        version: String,
+    },
     Git {
         url: String,
         reference: GitRef,
@@ -44,17 +48,24 @@ impl fmt::Display for Source {
                 GitRef::Rev(r) | GitRef::Tag(r) | GitRef::Branch(r) => write!(f, "{url}@{r}"),
             },
             Source::CratesDir(dir) => write!(f, "{}", dir.display()),
+            Source::Registry { version } => write!(f, "crates.io quantum-agent {version}"),
         }
     }
 }
 
 impl Source {
-    pub fn built_in(build_rev: Option<&str>) -> Option<Source> {
-        let rev = build_rev?;
-        Some(Source::Git {
-            url: REPOSITORY.to_string(),
-            reference: GitRef::Rev(rev.to_string()),
-        })
+    /// What `new` writes without flags: the commit this CLI was built from, or, for a CLI built
+    /// outside a git checkout (`cargo install`), the crates.io release of its own version.
+    pub fn built_in(build_rev: Option<&str>) -> Source {
+        match build_rev {
+            Some(rev) => Source::Git {
+                url: REPOSITORY.to_string(),
+                reference: GitRef::Rev(rev.to_string()),
+            },
+            None => Source::Registry {
+                version: format!("={}", env!("CARGO_PKG_VERSION")),
+            },
+        }
     }
 
     pub fn from_flags(
@@ -139,7 +150,8 @@ impl Source {
         Ok(None)
     }
 
-    /// Whether cargo takes both for one source: git URLs compare as cargo's `CanonicalUrl`.
+    /// Whether cargo takes both for one source: git URLs compare as cargo's `CanonicalUrl`,
+    /// registry requirements as written.
     pub fn same_as(&self, other: &Source) -> bool {
         let canonical = |s: &Source| match s {
             Source::Git { url, reference } => Source::Git {
@@ -151,8 +163,11 @@ impl Source {
         canonical(self) == canonical(other)
     }
 
+    /// The dependency entry for `krate`; a crates.io one without `extra` is the bare
+    /// requirement string, as users write it.
     pub fn dependency(&self, krate: &str, from_dir: &Path, extra: &str) -> String {
         let mut s = match self {
+            Source::Registry { version } if extra.is_empty() => return toml_str(version),
             Source::Git { url, reference } => {
                 let pin = match reference {
                     GitRef::DefaultBranch => String::new(),
@@ -166,6 +181,7 @@ impl Source {
                 "{{ path = {}",
                 toml_str(&relative_path(from_dir, &dir.join(krate)))
             ),
+            Source::Registry { version } => format!("{{ version = {}", toml_str(version)),
         };
         if !extra.is_empty() {
             s.push_str(", ");
@@ -178,7 +194,7 @@ impl Source {
     pub fn api_crate(&self) -> Option<PathBuf> {
         match self {
             Source::CratesDir(dir) => Some(dir.join("quantum-agent-api")),
-            Source::Git { .. } => None,
+            Source::Git { .. } | Source::Registry { .. } => None,
         }
     }
 
@@ -188,7 +204,7 @@ impl Source {
                 .parent()
                 .map(|root| root.join("Cargo.lock"))
                 .filter(|l| l.is_file()),
-            Source::Git { .. } => None,
+            Source::Git { .. } | Source::Registry { .. } => None,
         }
     }
 }
@@ -221,7 +237,24 @@ fn read_toml(manifest: &Path) -> Result<toml::Table> {
     toml::from_str(&text).with_context(|| format!("invalid {}", manifest.display()))
 }
 
+/// The version requirement of a crates.io dependency entry: `"<req>"`, or a table with `version`
+/// and neither `git` nor `path` (which cargo would take over the version).
+pub fn registry_version(spec: &toml::Value) -> Option<&str> {
+    if let Some(version) = spec.as_str() {
+        return Some(version);
+    }
+    let local = spec.get("git").is_some() || spec.get("path").is_some();
+    spec.get("version")
+        .and_then(toml::Value::as_str)
+        .filter(|_| !local)
+}
+
 fn parse_spec(spec: &toml::Value, base: &Path) -> Result<Source> {
+    if let Some(version) = registry_version(spec) {
+        return Ok(Source::Registry {
+            version: version.to_string(),
+        });
+    }
     let get = |k: &str| spec.get(k).and_then(toml::Value::as_str);
     if let Some(p) = get("path") {
         let dir = std::fs::canonicalize(base.join(p))
@@ -243,7 +276,8 @@ fn parse_spec(spec: &toml::Value, base: &Path) -> Result<Source> {
         });
     }
     bail!(
-        "this CLI generates server projects from a Git or path dependency: use `git = \"{REPOSITORY}\"` with `rev`, or use `path`"
+        "no `version`, `git` or `path`: use a crates.io version (`quantum-agent = \"={}\"`), `git = \"{REPOSITORY}\"` with `rev`, or `path`",
+        env!("CARGO_PKG_VERSION")
     )
 }
 
@@ -254,6 +288,12 @@ mod tests {
     fn write(p: &Path, s: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, s).unwrap();
+    }
+
+    fn registry(version: &str) -> Source {
+        Source::Registry {
+            version: version.into(),
+        }
     }
 
     fn git(url: &str, reference: GitRef) -> Source {
@@ -309,11 +349,24 @@ mod tests {
             Source::from_flags(Some(root.join("qa").to_str().unwrap()), Some("v1"), None).is_err()
         );
         assert!(Source::from_flags(Some(root.to_str().unwrap()), None, None).is_err());
+    }
+
+    #[test]
+    fn built_in_default() {
         assert_eq!(
             Source::built_in(Some("abc")),
-            Some(git(REPOSITORY, rev("abc")))
+            git(REPOSITORY, GitRef::Rev("abc".into()))
         );
-        assert_eq!(Source::built_in(None), None);
+        // a CLI installed from crates.io: the release of its own version
+        let installed = Source::built_in(None);
+        assert_eq!(
+            installed,
+            registry(&format!("={}", env!("CARGO_PKG_VERSION")))
+        );
+        assert_eq!(
+            installed.dependency("quantum-agent", Path::new("/p"), ""),
+            format!("\"={}\"", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[test]
@@ -364,12 +417,32 @@ mod tests {
             spec("quantum-agent = { path = \"../qa/crates/quantum-agent\" }"),
             Some(Source::CratesDir(root.join("qa/crates")))
         );
+        assert_eq!(spec("quantum-agent = \"=0.0.1\""), Some(registry("=0.0.1")));
+        assert_eq!(
+            spec("quantum-agent = { version = \"0.0.1\", features = [\"x\"] }"),
+            Some(registry("0.0.1"))
+        );
+        assert_eq!(
+            spec("qa = { package = \"quantum-agent\", version = \"=0.0.1\" }"),
+            Some(registry("=0.0.1"))
+        );
+        // cargo takes git or path over a version
+        assert_eq!(
+            spec(&format!(
+                "quantum-agent = {{ version = \"=0.0.1\", git = \"{url}\", rev = \"abc\" }}"
+            )),
+            Some(git(url, GitRef::Rev("abc".into())))
+        );
+        assert_eq!(
+            spec("quantum-agent = { version = \"=0.0.1\", path = \"../qa/crates/quantum-agent\" }"),
+            Some(Source::CratesDir(root.join("qa/crates")))
+        );
         assert!(
             format!(
                 "{:#}",
-                of("[dependencies]\nquantum-agent = \"0.0.1\"\n").unwrap_err()
+                of("[dependencies]\nquantum-agent = { features = [\"x\"] }\n").unwrap_err()
             )
-            .contains("Git or path dependency")
+            .contains("no `version`, `git` or `path`")
         );
         assert_eq!(
             of(&format!(
@@ -428,6 +501,9 @@ mod tests {
         let dir = Source::CratesDir(PathBuf::from("/w/qa/crates"));
         assert!(dir.same_as(&dir.clone()));
         assert!(!dir.same_as(&rev("https://x.org/o/qa")));
+        assert!(registry("=0.0.1").same_as(&registry("=0.0.1")));
+        assert!(!registry("=0.0.1").same_as(&registry("0.0.1")));
+        assert!(!registry("=0.0.1").same_as(&rev("https://x.org/o/qa")));
     }
 
     #[test]
@@ -458,7 +534,19 @@ mod tests {
             path.dependency("quantum-agent", Path::new("/w/p"), ""),
             "{ path = \"../qa/crates/quantum-agent\" }"
         );
+        let crates_io = registry("=0.0.1");
+        assert_eq!(
+            crates_io.dependency(
+                "quantum-agent-api",
+                Path::new("/p"),
+                "default-features = false"
+            ),
+            "{ version = \"=0.0.1\", default-features = false }"
+        );
+        assert_eq!(crates_io.api_crate(), None);
+        assert_eq!(crates_io.lock_seed(), None);
         assert_eq!(rev.to_string(), "https://x/qa@abc");
         assert_eq!(path.to_string(), "/w/qa/crates");
+        assert_eq!(crates_io.to_string(), "crates.io quantum-agent =0.0.1");
     }
 }
