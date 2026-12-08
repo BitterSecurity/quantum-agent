@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add a security policy, code of conduct, issue and pull request templates, Dependabot updates, and a `cargo deny` license, source, and advisory check. Update `serde_json` to 1.0.157 for RUSTSEC-2026-0650.
 - Normalize thread and run UUIDs for API lookups and streaming while preserving the requested spelling in response headers. Existing exact thread keys remain addressable.
 - Resolve thread state with its latest run's graph, enforce cron references, and record cancellations of pending runs before answering.
 - Upgrade PostgreSQL API and worker processes together. The cron migration removes records whose assistant or thread is missing and adds foreign keys for those references.
