@@ -1,0 +1,10 @@
+[accept] paused before ["tools"]: {"action":"book_hotel","args":{"hotel_name":"McKittrick Hotel"}}
+[accept] human: Please book a stay at the McKittrick Hotel.
+[accept] ai -> book_hotel({"hotel_name":"McKittrick Hotel"})
+[accept] tool book_hotel: Booked a stay at McKittrick Hotel.
+[accept] ai: Your stay at the McKittrick Hotel is booked.
+[edit] paused before ["tools"]: {"action":"book_hotel","args":{"hotel_name":"McKittrick Hotel"}}
+[edit] human: Please book a stay at the McKittrick Hotel.
+[edit] ai -> book_hotel({"hotel_name":"McKittrick Hotel"})
+[edit] tool book_hotel: Booked a stay at Hotel Shilla.
+[edit] ai: Your stay at the Hotel Shilla is booked.

@@ -2344,6 +2344,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantum-agent-integration-tests"
+version = "0.0.1"
+dependencies = [
+ "quantum-agent",
+ "quantum-agent-checkpoint-sqlite",
+ "quantum-agent-llm",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "quantum-agent-llm"
 version = "0.0.1"
 dependencies = [

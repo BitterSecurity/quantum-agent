@@ -1,0 +1,6 @@
+human: What is the weather in Seoul right now? Give the temperature in Fahrenheit.
+ai -> get_weather({"city":"Seoul"})
+tool get_weather: sunny, 21 C
+ai -> celsius_to_fahrenheit({"celsius":21})
+tool celsius_to_fahrenheit: 69.8
+ai: It is sunny in Seoul at 69.8 F.

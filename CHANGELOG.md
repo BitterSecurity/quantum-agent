@@ -5,6 +5,7 @@
 - Let the CLI use Quantum Agent from crates.io. `dev`, `build`, `up`, and `dockerfile` accept graph crates that depend on `quantum-agent = "=<version>"`, `new` writes the CLI's own release version when the CLI was installed from crates.io, and Harness templates may take `quantum-agent-harness` and `quantum-agent` as crates.io versions.
 - Add a security policy, code of conduct, issue and pull request templates, Dependabot updates, and a `cargo deny` license, source, and advisory check. Update `serde_json` to 1.0.157 for RUSTSEC-2026-0650.
 - Document the `quantum-agent` CLI: installation, commands, `quantum-agent.json`, and how it selects the Quantum Agent source.
+- Add `tests-integration`, which rebuilds four LangGraph tutorials on the workspace crates and checks their transcripts offline. Wait for PostgreSQL's final ready line in `tools/check.sh --services`.
 - Normalize thread and run UUIDs for API lookups and streaming while preserving the requested spelling in response headers. Existing exact thread keys remain addressable.
 - Resolve thread state with its latest run's graph, enforce cron references, and record cancellations of pending runs before answering.
 - Upgrade PostgreSQL API and worker processes together. The cron migration removes records whose assistant or thread is missing and adds foreign keys for those references.
