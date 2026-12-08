@@ -46,7 +46,7 @@ http-body-util = "0.1"
 url = "2"
 base64 = "0.22"
 # MCP elicitation: request-state tokens and verifiers, question digests
-getrandom = "0.3"
+getrandom = "0.4"
 hmac = "0.13"
 sha2 = "0.11"
 # A2UI v0.9 schema validation (the library upstream's `jsonschema_rs` wraps); no remote `$ref` fetching
