@@ -135,8 +135,9 @@ fn project_source(
         (Some((_, declared)), _) => Ok(declared),
         (None, Some(o)) => Ok(o.clone()),
         (None, None) => bail!(
-            "no graph crate depends on `quantum-agent`: add `quantum-agent = {{ git = \"{}\", rev = \"<commit>\" }}` \
-             to its Cargo.toml, or pass --quantum-agent <PATH|GIT-URL>",
+            "no graph crate depends on `quantum-agent`: add `quantum-agent = \"={}\"` (crates.io) or \
+             `quantum-agent = {{ git = \"{}\", rev = \"<commit>\" }}` to its Cargo.toml, or pass --quantum-agent <PATH|GIT-URL>",
+            env!("CARGO_PKG_VERSION"),
             crate::source::REPOSITORY
         ),
     }
@@ -605,6 +606,29 @@ mod tests {
         let cfg = config::validate(&json!({"graphs": {"t": "./tools:build_graph"}})).unwrap();
         let e = Project::resolve(&root.join("quantum-agent.json"), cfg, None).unwrap_err();
         assert!(format!("{e:#}").contains("--quantum-agent"), "{e:#}");
+    }
+
+    #[test]
+    fn resolves_registry_source() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        write(&root.join("proj/Cargo.toml"), "[package]\nname = \"agent\"\nversion = \"0.1.0\"\n[dependencies]\nquantum-agent = \"=0.0.1\"\n");
+        write(&root.join("proj/src/lib.rs"), "");
+        let cfg = || config::validate(&json!({"graphs": {"agent": ".:build_graph"}})).unwrap();
+        let config_path = root.join("proj/quantum-agent.json");
+        let p = Project::resolve(&config_path, cfg(), None).unwrap();
+        let crates_io = Source::Registry { version: "=0.0.1".into() };
+        assert_eq!(p.source, crates_io);
+        let (cargo, _) = p.server_sources(&p.server_dir(), true);
+        assert!(cargo.contains("\nquantum-agent-api = { version = \"=0.0.1\", default-features = false, features = [\"postgres\", \"profiling\"] }\n"), "{cargo}");
+        // nothing of QuantumAgent is staged or seeded: cargo fetches it from crates.io
+        assert_eq!(p.build_context_dirs().unwrap(), vec![root.join("proj")]);
+        p.write_server_crate(&p.server_dir(), None, false).unwrap();
+        assert!(!p.server_dir().join("Cargo.lock").exists());
+        assert_eq!(Project::resolve(&config_path, cfg(), Some(&crates_io)).unwrap().source, crates_io);
+        let git = Source::Git { url: "https://x/qa".into(), reference: GitRef::Rev("abc".into()) };
+        let e = Project::resolve(&config_path, cfg(), Some(&git)).unwrap_err();
+        assert!(format!("{e:#}").contains("from crates.io quantum-agent =0.0.1, but --quantum-agent"), "{e:#}");
     }
 
     #[test]

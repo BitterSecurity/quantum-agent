@@ -2,7 +2,7 @@
 
 The `quantum-agent` command, from the `quantum-agent-cli` crate, creates projects whose graphs are Rust functions, runs them on a local development server, and packages them as Docker images. Its command and option names follow the LangGraph CLI. [The compatibility notes](../crates/quantum-agent-cli/DEVIATIONS.md) list every difference.
 
-This guide describes the CLI on `main`. The published `quantum-agent-cli` 0.0.1 package has the same CLI source, so its commands and options are the same. Run `quantum-agent --help` or `quantum-agent <command> --help` to see the interface of the binary you installed.
+This guide describes the CLI on `main`. The published `quantum-agent-cli` 0.0.1 package predates crates.io dependency support: with it, `new` with the built-in template needs `--quantum-agent-rev` or `--quantum-agent`, and graph crates need a Git or path `quantum-agent` dependency. Run `quantum-agent --help` or `quantum-agent <command> --help` to see the interface of the binary you installed.
 
 ## Requirements
 
@@ -30,20 +30,19 @@ From source:
 cargo install --git https://github.com/BitterSecurity/quantum-agent quantum-agent-cli --locked
 ```
 
-The two installs differ in one way. A binary built from a Git checkout, including `cargo install --git` and `cargo build` in a clone, records the commit of that checkout. `new` writes that commit into projects made from the built-in template. A binary installed from crates.io records no commit, so `new` with the built-in template needs `--quantum-agent-rev` or `--quantum-agent`. See [Choose the Quantum Agent source](#choose-the-quantum-agent-source).
+The two installs differ in one way. A binary built from a Git checkout, including `cargo install --git` and `cargo build` in a clone, records the commit of that checkout. `new` writes that commit into projects made from the built-in template. A binary installed from crates.io records no commit, so `new` writes the crates.io release of the CLI's own version, `quantum-agent = "=<version>"`. See [Choose the Quantum Agent source](#choose-the-quantum-agent-source).
 
 ## Create and run a project
 
-The built-in template is a single-node graph with typed state and no model call. With a crates.io binary, pin it to a Quantum Agent commit:
+The built-in template is a single-node graph with typed state and no model call:
 
 ```sh
-REV=$(git ls-remote https://github.com/BitterSecurity/quantum-agent refs/heads/main | cut -f1)
-quantum-agent new my-graph --template new-project --quantum-agent-rev "$REV"
+quantum-agent new my-graph --template new-project
 cd my-graph
 quantum-agent dev
 ```
 
-`new` writes `Cargo.toml`, `src/lib.rs`, `quantum-agent.json`, `.env`, `.env.example`, `.gitignore`, and `.cargo/config.toml`. The manifest depends on `quantum-agent = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "<commit>" }`. `dev` compiles the server, which can take a few minutes on the first run, and then serves the API on `http://127.0.0.1:2024`. Run the graph from another terminal:
+`new` writes `Cargo.toml`, `src/lib.rs`, `quantum-agent.json`, `.env`, `.env.example`, `.gitignore`, and `.cargo/config.toml`. With a crates.io binary, the manifest depends on `quantum-agent = "=<version>"`, the release of the CLI's own version. A binary built from a Git checkout writes `quantum-agent = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "<commit>" }` instead. `dev` compiles the server, which can take a few minutes on the first run, and then serves the API on `http://127.0.0.1:2024`. Run the graph from another terminal:
 
 ```sh
 curl -s http://127.0.0.1:2024/runs/wait -H 'Content-Type: application/json' \
@@ -67,11 +66,10 @@ The harness lists its templates in `templates/index.json`: `deep-agent`, `agent`
 
 The CLI generates a server crate in `.quantum-agent/server/`. That crate depends on `quantum-agent-api` from the same source as your graph crates' `quantum-agent` dependency, so the server links one engine. The CLI accepts these `quantum-agent` dependencies:
 
+- A crates.io version requirement, such as `quantum-agent = "=0.0.1"`, or a table with `version` and neither `git` nor `path`. The server takes `quantum-agent-api` with the same requirement.
 - A Git dependency, with its `rev`, `tag`, or `branch` copied as written.
 - A path dependency on a Quantum Agent checkout.
-- Either of the above, inherited from `[workspace.dependencies]` with `workspace = true`.
-
-A crates.io version requirement, such as `quantum-agent = "=0.0.1"`, is rejected. Libraries can use the crates.io packages from [the README](../README.md#install). A project served by this CLI needs a Git or path dependency.
+- Any of the above, inherited from `[workspace.dependencies]` with `workspace = true`.
 
 For commands other than `new`, the graph crates' `Cargo.toml` decides the source. Two crates with different sources are an error. The global options below apply only when no graph crate declares `quantum-agent`, for example when a crate reaches it through another library. A different override is an error.
 
@@ -84,9 +82,9 @@ For commands other than `new`, the graph crates' `Cargo.toml` decides the source
 
 1. The options above. A Git URL without `--quantum-agent-rev` is written without a pin, except on a binary built from a checkout, which pins its own commit.
 2. The commit recorded in the binary, when it was built from a Git checkout.
-3. None. The command fails and asks for `--quantum-agent` or `--quantum-agent-rev`.
+3. The crates.io release of the CLI's own version, `quantum-agent = "=<version>"`.
 
-`new` with an agent template clones `https://github.com/BitterSecurity/quantum-agent-harness` with your `git` at its default branch, or at `--harness-rev`, which takes a commit, tag, or branch. The generated `Cargo.toml` pins `quantum-agent-harness` to the resolved commit and pins `quantum-agent` to the Git revision that the harness itself depends on. Leave out `--quantum-agent` and `--quantum-agent-rev` here, because a different source is an error.
+`new` with an agent template clones `https://github.com/BitterSecurity/quantum-agent-harness` with your `git` at its default branch, or at `--harness-rev`, which takes a commit, tag, or branch. A template that takes `quantum-agent-harness` and `quantum-agent` as crates.io versions is copied with both requirements as written, and only the package is renamed. A template that takes `quantum-agent-harness = { git = … }` gets that dependency pinned to the resolved commit and `quantum-agent` added from the Git revision that the harness itself depends on. Leave out `--quantum-agent` and `--quantum-agent-rev` here, because a source other than the template's is an error.
 
 ## Commands
 
@@ -140,7 +138,7 @@ Without `DATABASE_URI`, the image keeps its state in memory. With `DATABASE_URI`
 | `--install-command <CMD>`, `--build-command <CMD>` | Commands run in the project directory before `cargo build` |
 | Arguments after the options | Passed to `docker build`, for example `--network host` |
 
-Git dependencies are fetched in the builder. For a private repository, pass a Git credential store file as a BuildKit secret. It is not stored in an image layer:
+crates.io and Git dependencies are fetched in the builder. For a private Git repository, pass a Git credential store file as a BuildKit secret. It is not stored in an image layer:
 
 ```sh
 quantum-agent build -t my-graph --secret id=git-credentials,src=$HOME/.git-credentials
@@ -223,11 +221,13 @@ A graph entry is `"<crate dir>:<function>"`. The crate directory is relative to 
 
 | Message | Fix |
 | --- | --- |
-| `this quantum-agent binary was not built from a git checkout, so it has no QuantumAgent commit to pin` | Pass `--quantum-agent-rev <commit>`, or `--quantum-agent` with a Git URL or local checkout. |
-| `this CLI generates server projects from a Git or path dependency` | Replace the crates.io requirement in the graph crate's `Cargo.toml` with `quantum-agent = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "<commit>" }` or a `path`. |
-| ``no graph crate depends on `quantum-agent` `` | Add that dependency to a graph crate, or pass `--quantum-agent`. |
+| `this quantum-agent binary was not built from a git checkout, so it has no QuantumAgent commit to pin` | Only `quantum-agent-cli` 0.0.1 prints this. Pass `--quantum-agent-rev <commit>`, or `--quantum-agent` with a Git URL or local checkout. |
+| `this CLI generates server projects from a Git or path dependency` | Only `quantum-agent-cli` 0.0.1 prints this. Replace the crates.io requirement in the graph crate's `Cargo.toml` with `quantum-agent = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "<commit>" }` or a `path`. |
+| ``no `version`, `git` or `path` `` | Give the graph crate's `quantum-agent` dependency a crates.io version, a Git URL, or a path. |
+| ``no graph crate depends on `quantum-agent` `` | Add that dependency, for example `quantum-agent = "=0.0.1"`, to a graph crate, or pass `--quantum-agent`. |
 | ``crate `<name>` depends on QuantumAgent from <A>, but --quantum-agent/--quantum-agent-rev (or QUANTUM_AGENT/QUANTUM_AGENT_REV) give <B>`` | Drop the option or the environment variable, or change the crate's dependency. |
-| ``template `<id>` is built on quantum-agent-harness <commit>, which pins QuantumAgent <source>`` | Drop `--quantum-agent` and `--quantum-agent-rev` when you use an agent template. |
+| ``template `<id>` pins QuantumAgent <source>`` | Drop `--quantum-agent` and `--quantum-agent-rev` when you use an agent template. |
+| ``it takes quantum-agent-harness from crates.io, so it must also declare `quantum-agent` `` | The template at that harness revision is incomplete. Pick another `--harness-rev`, or add the `quantum-agent = "=<version>"` that the harness release depends on to the template. |
 | `cannot fetch the templates from https://github.com/BitterSecurity/quantum-agent-harness at <rev>` | Check `git` and network access, and that `--harness-rev` names an existing commit, tag, or branch. |
 | `The specified directory already exists and is not empty` | Pass a new or empty directory to `new`. |
 | ``has no library target (add src/lib.rs exporting `pub fn <function>()`)`` | Graph crates must be libraries. |

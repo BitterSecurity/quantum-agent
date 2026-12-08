@@ -32,9 +32,11 @@ const DEFAULT_PORT: u16 = 8123;
 #[command(name = "quantum-agent", version, about = "QuantumAgent CLI for Rust projects", propagate_version = true)]
 struct Cli {
     /// Where `new` takes the QuantumAgent crates from: a git URL, or a local checkout (or its
-    /// `crates` directory); default the repository and commit this CLI was built from. Other
-    /// commands follow the graph crates' `quantum-agent` dependency and use this only when no
-    /// graph crate declares one (it reaches QuantumAgent indirectly); a different one is an error.
+    /// `crates` directory). Default: the commit this CLI was built from, or, for a CLI installed
+    /// from crates.io, the crates.io release of its own version (`quantum-agent = "=<version>"`).
+    /// Other commands follow the graph crates' `quantum-agent` dependency (a crates.io version, git
+    /// or path) and use this only when no graph crate declares one (it reaches QuantumAgent
+    /// indirectly); a different one is an error.
     #[arg(
         long,
         global = true,
