@@ -7,6 +7,7 @@
 - Document the `quantum-agent` CLI: installation, commands, `quantum-agent.json`, and how it selects the Quantum Agent source.
 - Add `tests-integration`, which rebuilds four LangGraph tutorials on the workspace crates and checks their transcripts offline. Wait for PostgreSQL's final ready line in `tools/check.sh --services`.
 - Normalize thread and run UUIDs for API lookups and streaming while preserving the requested spelling in response headers. Existing exact thread keys remain addressable.
+- Test every UUID spelling on the thread routes, run stream join, and thread WebSocket, including exact stored keys on the WebSocket.
 - Resolve thread state with its latest run's graph, enforce cron references, and record cancellations of pending runs before answering.
 - Upgrade PostgreSQL API and worker processes together. The cron migration removes records whose assistant or thread is missing and adds foreign keys for those references.
 - Attribute database failures to the failed thread or assistant operation.
