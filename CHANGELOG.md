@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Move the runnable examples to `examples/` and the file-agent comparison to `examples/fs-agent/` as workspace members tested against this checkout, check the README example with a test, rename `tools/consumer-check.sh` to `tools/template-check.sh`, and rename the changelog file to `CHANGELOG.md` in [PR #14](https://github.com/BitterSecurity/quantum-agent-harness/pull/14).
+- Add a security policy, code of conduct, issue and pull request templates, Dependabot updates, and a `cargo deny` license, source, and advisory check. Update `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. See [PR #13](https://github.com/BitterSecurity/quantum-agent-harness/pull/13).
 - Record the verified 0.0.3 publication and registry consumer in [PR #12](https://github.com/BitterSecurity/quantum-agent-harness/pull/12).
 
 ## 0.0.3 (2026-12-08)
