@@ -407,7 +407,7 @@ dependencies = [
 name = "fs-agent"
 version = "0.0.3"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "quantum-agent-checkpoint-sqlite",
  "quantum-agent-harness",
  "serde_json",
@@ -1107,7 +1107,7 @@ dependencies = [
 name = "quantum-agent-harness"
 version = "0.0.3"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "nix",
  "quantum-agent",
