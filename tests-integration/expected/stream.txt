@@ -1,0 +1,14 @@
+values: 1 messages
+updates agent: wrote messages
+values: 2 messages
+messages tools: tool message
+updates tools: wrote messages
+values: 3 messages
+updates agent: wrote messages
+values: 4 messages
+messages tools: tool message
+updates tools: wrote messages
+values: 5 messages
+messages agent: tokens It| |is| |sunny| |in| |Seoul| |at| |69.8| |F.
+updates agent: wrote messages
+values: 6 messages

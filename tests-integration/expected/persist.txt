@@ -1,0 +1,20 @@
+after turn 1: 2 messages, checkpoint step 1
+thread:
+  human: Hi! I'm Bob.
+  ai: Nice to meet you, Bob.
+  human: What's my name?
+  ai: Your name is Bob.
+next: []
+history: 6 checkpoints, newest first
+  step 4 source loop messages 4 next []
+  step 3 source loop messages 3 next ["agent"]
+  step 2 source input messages 2 next ["__start__"]
+  step 1 source loop messages 2 next []
+  step 0 source loop messages 1 next ["agent"]
+  step -1 source input messages 0 next ["__start__"]
+fork from turn 1:
+  human: Hi! I'm Bob.
+  ai: Nice to meet you, Bob.
+  human: Do you remember my name?
+  ai: You told me your name is Bob.
+history after fork: 9 checkpoints

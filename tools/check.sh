@@ -31,7 +31,8 @@ if [ "$SERVICES" = 1 ] && want test; then
   start() {
     local kind=$1 name=$run_id-$1 port=$2 ready=$3 count=$4; shift 4
     docker run -d --name "$name" --label "qa.check=$run_id" -p "127.0.0.1::$port" "$@" >/dev/null
-    grep -m "$count" -q "$ready" <(docker logs -f "$name" 2>&1)
+    # -q would exit on the first match; Postgres prints the line once for its init server
+    [ "$(grep -m "$count" -c "$ready" <(docker logs -f "$name" 2>&1))" = "$count" ]
     if [ "$kind" = pg ]; then
       for attempt in $(seq 1 60); do
         if docker exec "$name" pg_isready -h 127.0.0.1 -p 5432 -U postgres -d lgtest >/dev/null 2>&1; then
