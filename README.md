@@ -28,7 +28,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 - This repository's `.cargo/config.toml` sets `LIBSQLITE3_FLAGS=-DHAVE_FDATASYNC=1`. Cargo does not apply that setting to downstream projects. Add the same `[env]` setting to your project's `.cargo/config.toml` if you need the same SQLite build.
 
 The HTTP server is available as `quantum-agent-api = "=0.0.1"`. Install the
-project CLI with `cargo install quantum-agent-cli --version 0.0.1`.
+project CLI with `cargo install quantum-agent-cli --version 0.0.1`. The
+[CLI guide](docs/CLI.md) covers its commands and configuration.
 
 ## Run your first graph
 
