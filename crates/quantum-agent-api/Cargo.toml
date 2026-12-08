@@ -37,7 +37,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 chrono-tz = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
-tower-http = { version = "0.6", features = ["trace", "catch-panic", "request-id", "util", "cors", "fs"] }
+tower-http = { version = "0.7", features = ["trace", "catch-panic", "request-id", "util", "cors", "fs"] }
 tower = { version = "0.5", features = ["util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 # `get_client()` without a URL inside hosted graphs: the in-process transport (`loopback.rs`)
