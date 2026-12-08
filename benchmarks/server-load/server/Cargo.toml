@@ -1,0 +1,13 @@
+[package]
+name = "server-load-server"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+# The workspace crates by path, so the benchmark measures this checkout.
+[dependencies]
+quantum-agent = { path = "../../../crates/quantum-agent" }
+quantum-agent-llm = { path = "../../../crates/quantum-agent-llm", features = ["openai"] }
+quantum-agent-api = { path = "../../../crates/quantum-agent-api", default-features = false, features = ["postgres"] }
+serde_json = "1"

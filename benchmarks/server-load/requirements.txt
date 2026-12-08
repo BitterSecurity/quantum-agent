@@ -1,0 +1,2 @@
+# The LangGraph CLI that builds the Python server image (bench.py build).
+langgraph-cli==0.4.43

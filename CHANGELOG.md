@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+- Add a server load benchmark in `benchmarks/server-load` that builds this repository's API server and the Python LangGraph Agent Server and measures both under the same open-loop load, with its method, environment, and cost model.
 - Let the CLI use Quantum Agent from crates.io. `dev`, `build`, `up`, and `dockerfile` accept graph crates that depend on `quantum-agent = "=<version>"`, `new` writes the CLI's own release version when the CLI was installed from crates.io, and Harness templates may take `quantum-agent-harness` and `quantum-agent` as crates.io versions.
+- Add a security policy, code of conduct, issue and pull request templates, Dependabot updates, and a `cargo deny` license, source, and advisory check. Update `serde_json` to 1.0.157 for RUSTSEC-2026-0650.
+- Document the `quantum-agent` CLI: installation, commands, `quantum-agent.json`, and how it selects the Quantum Agent source.
+- Add `tests-integration`, which rebuilds four LangGraph tutorials on the workspace crates and checks their transcripts offline. Wait for PostgreSQL's final ready line in `tools/check.sh --services`.
+- Test every UUID spelling on the thread routes, run stream join, and thread WebSocket, including exact stored keys on the WebSocket.
 - Add a security policy, code of conduct, issue and pull request templates, Dependabot updates, and a `cargo deny` license, source, and advisory check. Update `serde_json` to 1.0.157 for RUSTSEC-2026-0650.
 - Document the `quantum-agent` CLI: installation, commands, `quantum-agent.json`, and how it selects the Quantum Agent source.
 - Add `tests-integration`, which rebuilds four LangGraph tutorials on the workspace crates and checks their transcripts offline. Wait for PostgreSQL's final ready line in `tools/check.sh --services`.

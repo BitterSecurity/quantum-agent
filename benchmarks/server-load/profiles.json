@@ -1,0 +1,16 @@
+{
+  "realistic": {
+    "ttft_median_ms": 1100,
+    "ttft_sigma": 0.6,
+    "tokens_per_s": 85,
+    "text_tokens": 200,
+    "note": "Median ranked model across public leaderboards, looked up 2026-11-26: time to first token median 1.1 s (189 models, mostly OpenRouter) and output speed median about 85 tokens/s (210 models, Artificial Analysis), from benchleader.com/stats/llm-speed (2026-11-17 snapshot). sigma 0.6 (lognormal spread across calls) is a modelling choice, not a measured value."
+  },
+  "zero": {
+    "ttft_median_ms": 0,
+    "ttft_sigma": 0,
+    "tokens_per_s": 0,
+    "text_tokens": 200,
+    "note": "No model latency, for harness checks and for measuring the frameworks alone. tokens_per_s 0 means tokens are not paced; the text answer is still split into text_tokens chunks."
+  }
+}
