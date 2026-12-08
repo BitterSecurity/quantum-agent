@@ -1,0 +1,71 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+# Run `cargo deny check` from the repository root.
+
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+yanked = "deny"
+# Every ignored advisory needs a reason. Remove the entry once the dependency
+# is upgraded.
+ignore = [
+    # libsqlite3-sys 0.35 bundles SQLite before 3.54.0. The flaw needs a process
+    # to open a database and its -wal file written by a less trusted party.
+    # Applications choose the checkpoint database path. The fix requires
+    # rusqlite 0.41, a breaking upgrade that needs its own change.
+    { id = "RUSTSEC-2026-0459", reason = "local attack needing attacker-written SQLite files; fix needs the rusqlite 0.41 upgrade" },
+    # quick-xml 0.26 reaches the graph only through pprof's flamegraph renderer,
+    # enabled by the opt-in `profiling` feature of quantum-agent-api. inferno
+    # writes SVG with quick-xml and never parses XML, so the affected
+    # attribute-iteration and NsReader paths are not called.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml is only used to write flamegraph SVG behind the opt-in profiling feature" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml is only used to write flamegraph SVG behind the opt-in profiling feature" },
+    # chrono and chrono-tz have unmaintained notices with no known vulnerability
+    # and no maintained release. quantum-agent-api uses them for cron schedules
+    # and time zones. Moving to jiff or time needs its own change.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice only; replacing chrono needs a separate change" },
+    { id = "RUSTSEC-2026-0555", reason = "unmaintained notice only; replacing chrono-tz needs a separate change" },
+]
+
+[licenses]
+# A crate offered under several licenses needs only one of them here.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.93
+
+[[licenses.exceptions]]
+# Generated request schemas and captured response fixtures in this crate are
+# Elastic-2.0. See crates/quantum-agent-api/NOTICE.
+crate = "quantum-agent-api"
+allow = ["Elastic-2.0"]
+
+[[licenses.exceptions]]
+# Flamegraph rendering for the opt-in `profiling` feature of quantum-agent-api,
+# through pprof's `flamegraph` feature.
+crate = "inferno"
+allow = ["CDDL-1.0"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -10,3 +10,7 @@ check, then run the full command before a release. Do not commit credentials or
 local configuration.
 
 See [the release guide](docs/RELEASING.md) for version and publish steps.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report security
+vulnerabilities privately as [SECURITY.md](SECURITY.md) describes, not in a
+public issue. Dependency changes must pass `cargo deny check`.
