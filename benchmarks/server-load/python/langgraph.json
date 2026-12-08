@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "w1": "./agents.py:w1"
+  },
+  "python_version": "3.12"
+}

@@ -1,0 +1,6 @@
+# Build context: the repository root. The image's Rust 1.100 toolchain builds the server, so the
+# toolchain file (which would make rustup download another copy) stays out.
+**/target
+.git
+**/.venv*
+rust-toolchain.toml

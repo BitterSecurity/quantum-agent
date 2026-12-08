@@ -59,3 +59,7 @@ jobs:
           cargo build --locked -p quantum-agent-examples --bin checkpoint_benchmark
           "$bench_python" benchmarks/paired/compare.py --rust-bin target/debug/checkpoint_benchmark \
             --trials 1 --out "$RUNNER_TEMP/benchmark-smoke"
+      - name: Compile the server load benchmark
+        run: |
+          cargo check --locked --manifest-path benchmarks/server-load/Cargo.toml --target-dir target
+          python3 benchmarks/server-load/bench.py --help >/dev/null

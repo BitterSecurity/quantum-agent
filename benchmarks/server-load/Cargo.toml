@@ -1,0 +1,9 @@
+# Server load benchmark: the open-loop load generator and mock model (`loadgen`) and the
+# Quantum Agent server that serves the W1 workload (`server`). See README.md.
+[workspace]
+members = ["loadgen", "server"]
+resolver = "3"
+
+# Cargo's default release profile, as a user's server is built.
+[profile.release]
+debug = false

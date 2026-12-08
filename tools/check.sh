@@ -119,6 +119,7 @@ if want boundaries; then
     -o -path ./tools/public-audit.py -o -path ./tools/release_policy.py -o -path ./tools/test_release_policy.py \
     -o -path ./benchmarks/archived-comparison/render.py -o -path ./benchmarks/paired/compare.py \
     -o -path ./benchmarks/paired/langgraph_counter.py -o -path ./benchmarks/paired/requirements.txt \
+    -o -path ./benchmarks/server-load \
     -o -path ./target -o -name '.venv*' -o -name .git \) -prune -o \
     \( -name '*.py' -o -name 'requirements*.txt' -o -name pyproject.toml \) -print)
   if [ -n "$py" ]; then echo "Python outside the permitted tools, benchmarks, and app fixtures:" >&2; echo "$py" >&2; bad=1; fi
