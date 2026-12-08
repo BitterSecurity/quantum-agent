@@ -37,7 +37,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 chrono-tz = "0.10"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
-tower-http = { version = "0.6", features = ["trace", "catch-panic", "request-id", "util", "cors", "fs"] }
+tower-http = { version = "0.7", features = ["trace", "catch-panic", "request-id", "util", "cors", "fs"] }
 tower = { version = "0.5", features = ["util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 # `get_client()` without a URL inside hosted graphs: the in-process transport (`loopback.rs`)
@@ -46,7 +46,7 @@ http-body-util = "0.1"
 url = "2"
 base64 = "0.23"
 # MCP elicitation: request-state tokens and verifiers, question digests
-getrandom = "0.3"
+getrandom = "0.4"
 hmac = "0.13"
 sha2 = "0.11"
 # A2UI v0.9 schema validation (the library upstream's `jsonschema_rs` wraps); no remote `$ref` fetching
