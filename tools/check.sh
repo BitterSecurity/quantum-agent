@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 usage() {
   echo "usage: tools/check.sh [--only step,step]"
-  echo "steps: fmt build test clippy doc boundaries naming consumer templates"
+  echo "steps: fmt build test clippy doc boundaries naming templates"
 }
 
 ONLY=""
@@ -75,21 +75,13 @@ fi
 
 if want naming; then
   step naming
-  bad=$(grep -rnIP --include='*.rs' '(?i)deep[ _-]?agents?|langgraph' crates $(ls -d consumer apps templates 2>/dev/null) \
+  bad=$(grep -rnIP --include='*.rs' '(?i)deep[ _-]?agents?|langgraph' crates examples templates \
     | grep -vP '^[^:]+:\d+:\s*//' | perl -ne '
       BEGIN { open my $f, "<", "tools/naming-allow.txt" or die; my @a = map { chomp; quotemeta } <$f>; $allow = join "|", @a }
       my ($at, $code) = /^([^:]+:\d+:)(.*)$/; $code =~ s/(?<!\w)(?:$allow)(?!\w)//g;
       print if $code =~ /(?i)deep[ _-]?agents?|langgraph/' || true)
   if [ -n "$bad" ]; then echo "deepagents or LangGraph names in code (docs/NAMING.md):" >&2; echo "$bad" >&2; exit 1; fi
   echo "naming: OK"
-fi
-
-if want consumer; then
-  step consumer
-  for dir in consumer apps/*/; do
-    [ -f "$dir/Cargo.toml" ] || continue
-    tools/consumer-check.sh --dir "$dir"
-  done
 fi
 
 if want templates; then
@@ -101,8 +93,8 @@ if want templates; then
   for id in $ids; do
     jq -e '.graphs.agent == ".:build_graph" and .env == ".env"' "templates/$id/quantum-agent.json" >/dev/null ||
       { echo "Template $id must configure the agent graph and .env" >&2; exit 1; }
-    tools/consumer-check.sh --dir "templates/$id"
-    tools/consumer-check.sh --dir "templates/$id" clippy --all-targets -- -D warnings
+    tools/template-check.sh "templates/$id"
+    tools/template-check.sh "templates/$id" clippy --all-targets -- -D warnings
   done
 fi
 

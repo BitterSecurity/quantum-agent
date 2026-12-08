@@ -37,7 +37,8 @@ use serde_json::json;
 #[tokio::main]
 async fn main() -> Result<(), Fail> {
     let model = Arc::new(ChatOpenAi::new(
-        OpenAiConfig::new("https://<OpenAI-compatible-server>/v1", "<model>").api_key_file("<key-file>"),
+        OpenAiConfig::new("https://<OpenAI-compatible-server>/v1", "<model>")
+            .api_key_file("<key-file>"),
     )?);
     let agent = Arc::new(create_quantum_agent(
         model.clone(),
@@ -55,7 +56,10 @@ async fn main() -> Result<(), Fail> {
     let out = agent
         .invoke(json!({"messages": [{"role": "user", "content": "When is the launch, and who owns it?"}]}))
         .await?;
-    let history = out.value["messages"].as_array().cloned().unwrap_or_default();
+    let history = out.value["messages"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     println!("{}", messages::content_text(history.last().unwrap()));
     Ok(())
 }
@@ -73,7 +77,7 @@ The [react-agent template](templates/react-agent/src/lib.rs) registers Rust func
 
 For the preassembled example, call `create_quantum_agent_preset(model, QuantumAgentOpts { backend: Some(backend), ..Default::default() })`. This example includes the full file-tool set and a general-purpose subagent.
 
-The [`consumer/`](consumer/) project runs the preassembled notes example against recorded model responses without a network connection. Run `cargo run --bin notes` from that directory. For a live model, set `QAH_LLM_ENV` to a file containing `QAH_LLM_BASE_URL`, `QAH_LLM_MODEL`, and `QAH_LLM_KEY_FILE`, then run `cargo run --bin notes -- --live`.
+The [`examples/`](examples/) package runs the preassembled notes example against recorded model responses without a network connection: `cargo run -p quantum-agent-harness-examples --bin notes`. For a live model, set `QAH_LLM_ENV` to a file containing `QAH_LLM_BASE_URL`, `QAH_LLM_MODEL`, and `QAH_LLM_KEY_FILE`, then add `-- --live`.
 
 ## Remote sandbox backend
 
@@ -104,12 +108,13 @@ The template manifests resolve the public repository's current `main` branch. Fo
 ## Repository guide
 
 - [`crates/quantum-agent-harness`](crates/quantum-agent-harness/) contains the library.
-- [`consumer/`](consumer/) contains a recorded model example and an offline subagent example.
-- [`apps/fs-agent/`](apps/fs-agent/) compares file-tool behavior with Deep Agents 0.7.41.
+- [`crates/quantum-agent-harness/tests/`](crates/quantum-agent-harness/tests/) contains the integration tests.
+- [`examples/`](examples/) contains the README example, a recorded model example, and an offline subagent example.
+- [`examples/fs-agent/`](examples/fs-agent/) is a read-only file agent compared with its Deep Agents 0.7.41 twin through golden and request-replay tests.
 - [`docs/UPSTREAM.md`](docs/UPSTREAM.md) maps Deep Agents API names to Rust paths.
 - [`docs/NAMING.md`](docs/NAMING.md) explains public names and retained wire keys.
 - [`PROVENANCE.md`](PROVENANCE.md) records upstream sources and attribution.
-- [`tools/check.sh`](tools/check.sh) runs formatting, build, tests, Clippy, documentation, boundary, naming, example, and template checks.
+- [`tools/check.sh`](tools/check.sh) runs formatting, build, tests, Clippy, documentation, boundary, naming, and template checks.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) explains pull requests and local verification.
 - [`docs/RELEASING.md`](docs/RELEASING.md) records the crates.io and GitHub release sequence.
 

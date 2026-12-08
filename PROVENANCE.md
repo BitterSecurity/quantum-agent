@@ -14,6 +14,6 @@ The Rust library was developed in a separate repository and imported into this s
 | `langchain.agents.create_agent` | `quantum_agent_harness::create_quantum_agent` |
 | LangGraph runtime | [Quantum Agent](https://github.com/BitterSecurity/quantum-agent) |
 
-The `apps/fs-agent/tasks/fixture` directory is a snapshot of [python-dotenv 1.1.1](https://github.com/theskumar/python-dotenv). Its BSD-style license and copyright notice are retained in [the fixture's LICENSE](apps/fs-agent/tasks/fixture/LICENSE). The fixture is used for comparison tests and is not part of the Rust crate.
+The `examples/fs-agent/tasks/fixture` directory is a snapshot of [python-dotenv 1.1.1](https://github.com/theskumar/python-dotenv). Its BSD-style license and copyright notice are retained in [the fixture's LICENSE](examples/fs-agent/tasks/fixture/LICENSE). The fixture is used for comparison tests and is not part of the Rust crate.
 
-Offline behavior checks compare file tools with recorded Deep Agents outputs. The remote sandbox backend has separate local transport tests. See [apps/fs-agent/RESULTS.md](apps/fs-agent/RESULTS.md) for the comparison method and its limits.
+Offline behavior checks compare file tools with recorded Deep Agents outputs. The remote sandbox backend has separate local transport tests. See [examples/fs-agent/RESULTS.md](examples/fs-agent/RESULTS.md) for the comparison method and its limits.

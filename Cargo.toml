@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "examples", "examples/fs-agent"]
 # project templates for `quantum-agent new` (templates/index.json), each its own package
 exclude = ["templates"]
 
@@ -15,6 +15,7 @@ publish = true
 [workspace.dependencies]
 quantum-agent = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "e98b423810910ad4fe6c85cd019bf01ac3a70847", version = "=0.0.1" }
 quantum-agent-llm = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "e98b423810910ad4fe6c85cd019bf01ac3a70847", version = "=0.0.1", features = ["openai"] }
+quantum-agent-checkpoint-sqlite = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "e98b423810910ad4fe6c85cd019bf01ac3a70847", version = "=0.0.1" }
 quantum-agent-sdk = { git = "https://github.com/BitterSecurity/quantum-agent", rev = "e98b423810910ad4fe6c85cd019bf01ac3a70847", version = "=0.0.1" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 base64 = "0.22"

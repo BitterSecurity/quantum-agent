@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y jq ripgrep
-      - name: Verify workspace, consumers, and templates
+      - name: Verify workspace, examples, and templates
         run: bash tools/check.sh
       - name: Verify registry package
         run: cargo package --locked --package quantum-agent-harness

@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use qah_consumer::model::{Recording, Replay, live};
-use qah_consumer::{ask, transcript};
+use quantum_agent_harness_examples::model::{Recording, Replay, live};
+use quantum_agent_harness_examples::{ask, transcript};
 
 fn here(p: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(p)
@@ -13,7 +13,11 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let notes = here("fixtures/notes");
     let result = if args.iter().any(|a| a == "--live") {
-        let record = args.iter().position(|a| a == "--record").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+        let record = args
+            .iter()
+            .position(|a| a == "--record")
+            .and_then(|i| args.get(i + 1))
+            .map(PathBuf::from);
         match live() {
             Err(e) => Err(e),
             Ok((model, info)) => {

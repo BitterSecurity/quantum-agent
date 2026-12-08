@@ -11,14 +11,20 @@ use serde_json::{Map, Value, json};
 /// `QAH_LLM_ENV` names a file of `KEY=VALUE` lines: `QAH_LLM_BASE_URL`, `QAH_LLM_MODEL`,
 /// `QAH_LLM_KEY_FILE` (a file holding the API key).
 pub fn live() -> Result<(Arc<ChatOpenAi>, ModelInfo), Fail> {
-    let env = std::env::var("QAH_LLM_ENV").map_err(|_| fail("KeyError", "set QAH_LLM_ENV to the model's env file"))?;
+    let env = std::env::var("QAH_LLM_ENV")
+        .map_err(|_| fail("KeyError", "set QAH_LLM_ENV to the model's env file"))?;
     let text = std::fs::read_to_string(&env).map_err(|e| fail("OSError", format!("{env}: {e}")))?;
     let vars: Map<String, Value> = text
         .lines()
         .filter_map(|l| l.split_once('='))
         .map(|(k, v)| (k.trim().to_string(), json!(v.trim())))
         .collect();
-    let get = |k: &str| vars.get(k).and_then(Value::as_str).map(str::to_string).ok_or_else(|| fail("KeyError", format!("{k} is not in {env}")));
+    let get = |k: &str| {
+        vars.get(k)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| fail("KeyError", format!("{k} is not in {env}")))
+    };
     let cfg = OpenAiConfig::new(get("QAH_LLM_BASE_URL")?, get("QAH_LLM_MODEL")?)
         .api_key_file(get("QAH_LLM_KEY_FILE")?)
         .extra_body(json!({"chat_template_kwargs": {"enable_thinking": false}}))
@@ -55,7 +61,11 @@ fn comparable_request(req: &ModelRequest) -> Value {
             m
         })
         .collect();
-    let tools: Vec<Value> = req.tools.iter().map(|t| json!({"name": t.name, "description": t.description, "parameters": t.parameters})).collect();
+    let tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| json!({"name": t.name, "description": t.description, "parameters": t.parameters}))
+        .collect();
     json!({"messages": messages, "tools": tools, "bind_kwargs": req.bind_kwargs})
 }
 
@@ -66,13 +76,17 @@ pub struct Recording {
 
 impl Recording {
     pub fn new(inner: Arc<dyn ChatModel>) -> Self {
-        Recording { inner, calls: Arc::default() }
+        Recording {
+            inner,
+            calls: Arc::default(),
+        }
     }
 
     pub fn save(&self, info: &ModelInfo, path: &Path) -> Result<(), Fail> {
         let calls = self.calls.lock().unwrap().clone();
         let doc = json!({"model_info": info_json(info), "calls": calls});
-        std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n").map_err(|e| fail("OSError", e.to_string()))
+        std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n")
+            .map_err(|e| fail("OSError", e.to_string()))
     }
 }
 
@@ -82,7 +96,10 @@ impl ChatModel for Recording {
         let (inner, calls) = (self.inner.clone(), self.calls.clone());
         Box::pin(async move {
             let reply = inner.invoke(req).await?;
-            calls.lock().unwrap().push(json!({"request": request, "reply": reply}));
+            calls
+                .lock()
+                .unwrap()
+                .push(json!({"request": request, "reply": reply}));
             Ok(reply)
         })
     }
@@ -99,10 +116,18 @@ pub struct Replay {
 
 impl Replay {
     pub fn load(path: &Path) -> Result<(Self, ModelInfo), Fail> {
-        let text = std::fs::read_to_string(path).map_err(|e| fail("OSError", format!("{}: {e}", path.display())))?;
-        let doc: Value = serde_json::from_str(&text).map_err(|e| fail("ValueError", e.to_string()))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| fail("OSError", format!("{}: {e}", path.display())))?;
+        let doc: Value =
+            serde_json::from_str(&text).map_err(|e| fail("ValueError", e.to_string()))?;
         let calls = doc["calls"].as_array().cloned().unwrap_or_default();
-        Ok((Replay { calls, next: Mutex::new(0) }, info_of(&doc["model_info"])))
+        Ok((
+            Replay {
+                calls,
+                next: Mutex::new(0),
+            },
+            info_of(&doc["model_info"]),
+        ))
     }
 
     pub fn finished(&self) -> bool {
@@ -116,10 +141,17 @@ impl ChatModel for Replay {
         let i = *next;
         *next += 1;
         let result = match self.calls.get(i) {
-            None => Err(fail("ReplayError", format!("call {i}: the recording has {} calls", self.calls.len()))),
+            None => Err(fail(
+                "ReplayError",
+                format!("call {i}: the recording has {} calls", self.calls.len()),
+            )),
             Some(call) if call["request"] != comparable_request(&req) => Err(fail(
                 "ReplayError",
-                format!("call {i}: the request differs from the recording\nrecorded: {}\nsent:     {}", call["request"], comparable_request(&req)),
+                format!(
+                    "call {i}: the request differs from the recording\nrecorded: {}\nsent:     {}",
+                    call["request"],
+                    comparable_request(&req)
+                ),
             )),
             Some(call) => Ok(call["reply"].clone()),
         };

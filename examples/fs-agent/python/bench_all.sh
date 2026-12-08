@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One measured round: live runs on the real model, replay of the Python recordings to both sides,
-# sizes, tables. Run from apps/fs-agent:
+# sizes, tables. Run from examples/fs-agent:
 #   python/bench_all.sh results/<run> [live runs per side] [replay runs per side]
 # Needs FS_AGENT_UPSTREAM, FS_AGENT_UPSTREAM_KEY_FILE, FS_AGENT_MODEL; FS_AGENT_PY and FS_AGENT_BIN
 # override the interpreter and binary. If target/rg/rg exists it goes first on PATH, so the Python

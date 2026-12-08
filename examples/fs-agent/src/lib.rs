@@ -11,12 +11,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use quantum_agent_checkpoint_sqlite::SqliteSaver;
 use quantum_agent_harness::agents::{Fut, ModelCall, ModelResult, Next};
 use quantum_agent_harness::prelude::*;
 use quantum_agent_harness::quantum_agent::errors::fail;
 use quantum_agent_harness::quantum_agent::graph::StateKey;
 use quantum_agent_harness::quantum_agent::managed::Managed;
-use quantum_agent_checkpoint_sqlite::SqliteSaver;
 use quantum_agent_harness::{
     GeneralPurposeSubagentProfile, HarnessProfile, Middleware, register_harness_profile,
 };
@@ -63,7 +63,8 @@ struct Steps {
 
 impl Steps {
     fn of(graph: &Graph) -> Self {
-        let hooks = |suffix: &str| graph.nodes.keys().filter(|n| n.ends_with(suffix)).count() as i64;
+        let hooks =
+            |suffix: &str| graph.nodes.keys().filter(|n| n.ends_with(suffix)).count() as i64;
         let (before, after) = (hooks(".before_model"), hooks(".after_model"));
         let finish = after + hooks(".after_agent") + 1;
         Steps {
@@ -114,7 +115,11 @@ impl Middleware for RemainingStepsGuard {
 }
 
 /// The agent over the directory `root`.
-pub fn agent(model: Arc<dyn ChatModel>, info: ModelInfo, root: PathBuf) -> Result<Arc<Graph>, Fail> {
+pub fn agent(
+    model: Arc<dyn ChatModel>,
+    info: ModelInfo,
+    root: PathBuf,
+) -> Result<Arc<Graph>, Fail> {
     agent_on(model, info, Arc::new(FilesystemBackend::new(root, true)))
 }
 
@@ -125,10 +130,11 @@ pub fn agent_on(
     backend: BackendRef,
 ) -> Result<Arc<Graph>, Fail> {
     register_profile()?;
-    let prompt = serde_json::from_str::<Value>(TASKS).expect("tasks.json is valid")["system_prompt"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
+    let prompt =
+        serde_json::from_str::<Value>(TASKS).expect("tasks.json is valid")["system_prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
     let guard = Arc::new(RemainingStepsGuard::default());
     let graph = create_quantum_agent_preset(
         model,
@@ -146,7 +152,11 @@ pub fn agent_on(
 
 /// `ChatOpenAI(model, base_url, api_key, temperature=0, extra_body=…, use_responses_api=False,
 /// timeout=120)`.
-pub fn model(base_url: &str, model: &str, key_file: &str) -> Result<(Arc<dyn ChatModel>, ModelInfo), Fail> {
+pub fn model(
+    base_url: &str,
+    model: &str,
+    key_file: &str,
+) -> Result<(Arc<dyn ChatModel>, ModelInfo), Fail> {
     let cfg = OpenAiConfig::new(base_url, model)
         .api_key_file(key_file)
         .temperature(0.0)

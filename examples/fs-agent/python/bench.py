@@ -32,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 SPEC = json.loads((APP / "tasks" / "tasks.json").read_text())
 FIXTURE = APP / "tasks" / SPEC["fixture"]["dir"]
-BIN = Path(os.environ.get("FS_AGENT_BIN", APP / "target" / "release" / "fs-agent"))
+BIN = Path(os.environ.get("FS_AGENT_BIN", APP.parent.parent / "target" / "release" / "fs-agent"))
 PY = Path(os.environ.get("FS_AGENT_PY", HERE / ".venv" / "bin" / "python"))
 
 

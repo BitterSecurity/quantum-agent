@@ -105,7 +105,10 @@ pub async fn run(model: Arc<dyn ChatModel>) -> Result<Vec<String>, Fail> {
         ));
     }
     for (path, file) in state["files"].as_object().into_iter().flatten() {
-        out.push(format!("file {path}: {:?}", file["content"].as_str().unwrap_or_default()));
+        out.push(format!(
+            "file {path}: {:?}",
+            file["content"].as_str().unwrap_or_default()
+        ));
     }
     let answer = state["messages"]
         .as_array()

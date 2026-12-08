@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use qah_consumer::mini_deep;
+use quantum_agent_harness_examples::mini_deep;
 
 #[tokio::main]
 async fn main() {

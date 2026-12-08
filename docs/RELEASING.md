@@ -10,7 +10,7 @@ checks version changes but has no registry credentials or publish step.
    latest `main`. Use a stable `X.Y.Z` version greater than the version on `main`.
 2. Set `workspace.package.version` in `Cargo.toml` to that version. Update the
    README installation example and identify the proposed version under
-   Unreleased in `CHAGELOG.md`. Run `cargo update --workspace` and commit
+   Unreleased in `CHANGELOG.md`. Run `cargo update --workspace` and commit
    `Cargo.lock`.
 3. Confirm that every Quantum Agent dependency's exact `version` exists on
    crates.io. The source workspace may pin a public Git commit for development;
@@ -41,7 +41,7 @@ checks version changes but has no registry credentials or publish step.
    release setting locks the published tag and assets.
 5. Check that the tag points to the published commit and compile an isolated
    consumer against the registry version. Record the result in the release notes.
-6. Once publication is verified, move the released `CHAGELOG.md` entries from
+6. Once publication is verified, move the released `CHANGELOG.md` entries from
    Unreleased into a dated version section in a follow-up pull request.
 
 The repository rules block rewriting `release/v*` branches and block rewriting

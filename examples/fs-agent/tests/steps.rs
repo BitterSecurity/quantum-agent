@@ -15,7 +15,13 @@ async fn too_few_steps_end_with_sorry_not_an_error() {
     };
     for limit in 5..=12 {
         let mut script: Vec<Value> = (0..30)
-            .map(|i| messages::ai("", None, &[ToolCall::new("ls", json!({"path": "/"}), &format!("c{i}"))]))
+            .map(|i| {
+                messages::ai(
+                    "",
+                    None,
+                    &[ToolCall::new("ls", json!({"path": "/"}), &format!("c{i}"))],
+                )
+            })
             .collect();
         script.push(json!("done"));
         let model = Arc::new(GenericFakeChatModel::new(script));
@@ -28,7 +34,12 @@ async fn too_few_steps_end_with_sorry_not_an_error() {
         let out = invoke_v2(&agent, &Saver::memory(), "t", Input::Value(input), &opts)
             .await
             .unwrap_or_else(|e| panic!("recursion_limit={limit}: {e}"));
-        let last = out.value["messages"].as_array().unwrap().last().unwrap().clone();
+        let last = out.value["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
         assert_eq!(
             messages::content_text(&last),
             "Sorry, need more steps to process this request.",

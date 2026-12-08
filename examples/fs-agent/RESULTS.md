@@ -56,14 +56,14 @@ The live model gave different responses to identical first requests despite temp
 Upstream Deep Agents 0.7.41 can terminate a run on certain invalid virtual paths or symlinks rather than returning a tool error. The Rust comparison preserved that behavior. It did not exercise summarization, large-result offload, or parallel `write_todos` calls.
 
 ```sh
-uv venv --python 3.12 apps/fs-agent/python/.venv
-uv pip install --python apps/fs-agent/python/.venv/bin/python -r apps/fs-agent/python/requirements.txt
-tools/consumer-check.sh --dir apps/fs-agent build --release
-python3 apps/fs-agent/python/golden.py
-export FS_AGENT_BIN="$PWD/target/fs-agent/release/fs-agent"
+uv venv --python 3.12 examples/fs-agent/python/.venv
+uv pip install --python examples/fs-agent/python/.venv/bin/python -r examples/fs-agent/python/requirements.txt
+cargo build --release --locked -p fs-agent
+python3 examples/fs-agent/python/golden.py
+export FS_AGENT_BIN="$PWD/target/release/fs-agent"
 export FS_AGENT_UPSTREAM=<OpenAI-compatible-URL> FS_AGENT_UPSTREAM_KEY_FILE=<key-file> FS_AGENT_MODEL=<model>
-python3 apps/fs-agent/python/bench.py live --out results/live --runs 2
-python3 apps/fs-agent/python/bench.py replay --out results/replay --cassettes results/live --runs 5
+python3 examples/fs-agent/python/bench.py live --out results/live --runs 2
+python3 examples/fs-agent/python/bench.py replay --out results/replay --cassettes results/live --runs 5
 ```
 
 `python/bench_all.sh <output-directory>` runs live, replay, size, and table generation on one host. The original raw benchmark outputs were retained outside this public repository. The checked-in recordings and golden cases support the offline behavior tests.
