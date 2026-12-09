@@ -32,5 +32,9 @@ openai = ["http"]
 anthropic = ["http"]
 gateway = ["openai", "anthropic"]
 
+[[example]]
+name = "gateway"
+required-features = ["gateway"]
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }

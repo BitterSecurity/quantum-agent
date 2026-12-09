@@ -24,6 +24,19 @@ response fixtures are distributed under Elastic-2.0, as recorded in the
 [API NOTICE](crates/quantum-agent-api/NOTICE). Modified A2UI JSON assets are
 distributed under Apache-2.0 and documented beside those files.
 
+## Gateway connection
+
+The gateway layer of `quantum-agent-llm` (`crates/quantum-agent-llm/src/gateway/`, described in
+[GATEWAY.md](crates/quantum-agent-llm/GATEWAY.md)) ports the gateway client of
+[FreeHand](https://github.com/microsoft/FreeHand) (commit 114545c, 2026-12-08), which is MIT
+licensed, Copyright (c) Microsoft Corporation: its wire selection by model name
+(`session.gateway_route`), the model listing and context windows (`session.models_cache`), the
+tolerant error reading (`agent.error_detail`, `_innermost`, `providers.check_json_reply`,
+`image_input_error`) and the reasoning strip and retry. Its sign-in, auth store, service presets,
+price table and `accounts` pinning are not ported. The gateway behavior it connects to was read
+from [LiteLLM](https://github.com/BerriAI/litellm) v1.113.0 (`b9004d7`, MIT) and checked against a
+running proxy; nothing of LiteLLM's source is copied.
+
 ## Harness
 
 The `quantum-agent-harness` crate is a Rust port of the public [Deep Agents 0.7.41](https://github.com/langchain-ai/deepagents) API and behavior. Its agent creation loop also follows LangChain 1.5.2. The remote sandbox file operations and media classification follow the Deep Agents 0.7.41 implementation in `backends/sandbox.py`, `middleware/filesystem.py`, and `middleware/utils.py`. LangChain, Inc. retains its upstream copyright. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
