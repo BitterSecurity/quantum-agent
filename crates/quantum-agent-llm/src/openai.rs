@@ -26,27 +26,18 @@ use quantum_agent::errors::{Fail, fail};
 use quantum_agent::pycompat::py_repr;
 
 pub use crate::chunks::{add_chunks, chunk_to_message, parse_partial_json};
-use crate::chunks::{closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy};
+use crate::chunks::{
+    closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy,
+};
 use crate::http::{self, Failure, Sse};
-use crate::model::{Delivery, LlmError, Usage, Vendor, Wire};
+use crate::model::{Delivery, KeyError, LlmError, Usage, Vendor, Wire};
+pub use crate::model::{ApiKey, Streaming, UsageTotals};
 pub use crate::pyjson;
 #[path = "openai_responses.rs"]
 pub mod responses;
 
 /// The API base `ChatOpenAI` uses when none is configured.
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-
-/// Where the API key comes from.
-#[derive(Clone, Debug, Default)]
-pub enum ApiKey {
-    /// A file holding the key (surrounding whitespace is trimmed).
-    File(PathBuf),
-    /// An environment variable.
-    Env(String),
-    /// No key (local servers).
-    #[default]
-    None,
-}
 
 /// How `with_structured_output` asks for the structure.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,16 +61,6 @@ impl StructuredMethod {
             other => Err(fail("ValueError", format!("Unrecognized method argument. Expected one of 'function_calling' or 'json_mode'. Received: '{other}'"))),
         }
     }
-}
-
-/// When to use the streaming endpoint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Streaming {
-    /// Stream when the run streams `messages` (LangChain's `_should_stream` with a stream handler).
-    #[default]
-    Auto,
-    Always,
-    Never,
 }
 
 /// `ChatOpenAI(...)` settings. `None` / empty fields are not sent (`_default_params`).
@@ -390,43 +371,18 @@ impl OpenAiConfig {
     }
 
     fn read_key(&self) -> Result<Option<String>, Fail> {
-        match &self.api_key {
-            ApiKey::None => Ok(None),
-            ApiKey::File(p) => std::fs::read_to_string(p)
-                .map(|s| Some(s.trim().to_string()))
-                .map_err(|e| fail("OpenAIError", format!("cannot read the API key file {}: {}", p.display(), e.kind()))),
-            ApiKey::Env(v) => std::env::var(v).ok().filter(|k| !k.is_empty()).map(Some).ok_or_else(|| {
-                fail(
-                    "OpenAIError",
-                    format!("The api_key client option must be set either by passing api_key to the client or by setting the {v} environment variable"),
-                )
-            }),
-        }
+        self.api_key.read().map_err(|e| match e {
+            KeyError::Unreadable { path, kind } => {
+                fail("OpenAIError", format!("cannot read the API key file {}: {kind}", path.display()))
+            }
+            KeyError::EnvMissing(v) => fail(
+                "OpenAIError",
+                format!(
+                    "The api_key client option must be set either by passing api_key to the client or by setting the {v} environment variable"
+                ),
+            ),
+        })
     }
-}
-
-/// Usage summed over the calls of one model.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct UsageTotals {
-    pub calls: usize,
-    pub failed_calls: usize,
-    /// HTTP attempts beyond the first (retries).
-    pub retries: usize,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    /// Input tokens read from / written to the prompt cache.
-    pub cache_read_tokens: u64,
-    pub cache_write_tokens: u64,
-    /// Output tokens spent on reasoning, when reported.
-    pub reasoning_tokens: u64,
-    /// `usage.cost` when the provider reports one (OpenRouter-style gateways), in its currency.
-    pub cost: f64,
-    /// Calls by the model that answered, when it differs from the one requested.
-    pub substituted: std::collections::BTreeMap<String, usize>,
-    /// Wall time of each successful call.
-    pub latencies: Vec<Duration>,
-    /// Time to the first streamed chunk of each streamed call.
-    pub first_chunk: Vec<Duration>,
 }
 
 /// `with_structured_output(schema, method=…, include_raw=…, strict=…, tools=…)` options.
@@ -1327,28 +1283,9 @@ impl Inner {
     }
 
     fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<Usage>, retries: usize) {
-        let mut u = self.usage.lock().unwrap();
-        u.calls += 1;
-        u.retries += retries;
-        if !ok {
-            u.failed_calls += 1;
-            return;
-        }
-        u.latencies.push(started.elapsed());
-        if let Some(f) = first {
-            u.first_chunk.push(f);
-        }
-        if let Some(us) = usage {
-            u.input_tokens += us.input_tokens;
-            u.output_tokens += us.output_tokens;
-            u.cache_read_tokens += us.cache_read_tokens;
-            u.cache_write_tokens += us.cache_write_tokens;
-            u.reasoning_tokens += us.reasoning_tokens;
-            u.cost += us.cost.as_ref().map_or(0.0, |c| c.amount);
-            if us.served_other_than(&self.cfg.model) {
-                *u.substituted.entry(us.served_model.unwrap_or_default()).or_default() += 1;
-            }
-        }
+        let elapsed = started.elapsed();
+        let mut totals = self.usage.lock().unwrap();
+        totals.record(&self.cfg.model, ok, elapsed, first, usage, retries);
     }
 
     /// The usage of a finished call: the reply's `usage` and the model that answered.

@@ -171,7 +171,7 @@ impl Catalog {
         Catalog::default()
     }
 
-    /// The built-in seed ([`WINDOWS`]).
+    /// The built-in seed: the context windows of the models the agents run on.
     pub fn builtin() -> &'static Catalog {
         static BUILTIN: OnceLock<Catalog> = OnceLock::new();
         BUILTIN.get_or_init(|| {

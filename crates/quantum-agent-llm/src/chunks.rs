@@ -8,6 +8,7 @@ use crate::pyjson;
 use quantum_agent::errors::{Fail, fail};
 
 /// Python truthiness of a JSON value.
+#[cfg(feature = "openai")]
 pub(crate) fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -20,10 +21,12 @@ pub(crate) fn truthy(v: &Value) -> bool {
 }
 
 /// `json.dumps(v, separators=(",", ":"))`.
+#[cfg(feature = "openai")]
 pub(crate) fn compact_json(v: &Value) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
 
+#[cfg(feature = "openai")]
 pub(crate) fn closing_chunk(id: &str, content: Value) -> Value {
     json!({
         "content": content, "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null,

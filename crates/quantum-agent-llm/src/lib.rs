@@ -5,18 +5,20 @@
 //! [`ScriptedChatModel`](chat_model::ScriptedChatModel) for tests) is in [`chat_model`].
 //! Agents live in quantum-agent-harness (`create_quantum_agent`).
 
+#[cfg(feature = "anthropic")]
+pub mod anthropic;
 pub mod chat_model;
-#[cfg(feature = "openai")]
+#[cfg(feature = "http")]
 pub mod chunks;
 pub mod derive_schema;
 pub mod fake_chat_models;
+#[cfg(feature = "http")]
+pub mod http;
 pub mod init_model;
 pub mod interrupt;
 pub mod message_utils;
 pub mod messages;
 pub mod model;
-#[cfg(feature = "openai")]
-pub mod http;
 #[cfg(feature = "openai")]
 pub mod openai;
 pub mod pyjson;

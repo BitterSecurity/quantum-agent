@@ -1,5 +1,8 @@
 //! What one call used and what it cost.
 
+use std::collections::BTreeMap;
+use std::time::Duration;
+
 use serde_json::Value;
 
 /// Who reported a cost.
@@ -116,6 +119,70 @@ impl Usage {
         self.served_model
             .as_deref()
             .is_some_and(|s| !s.is_empty() && s != requested)
+    }
+}
+
+/// Usage summed over the calls of one model.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UsageTotals {
+    /// Calls made.
+    pub calls: usize,
+    /// Calls that failed.
+    pub failed_calls: usize,
+    /// HTTP attempts beyond the first (retries).
+    pub retries: usize,
+    /// Input tokens, cached ones included.
+    pub input_tokens: u64,
+    /// Output tokens.
+    pub output_tokens: u64,
+    /// Input tokens read from the prompt cache.
+    pub cache_read_tokens: u64,
+    /// Input tokens written to the prompt cache.
+    pub cache_write_tokens: u64,
+    /// Output tokens spent on reasoning, when reported.
+    pub reasoning_tokens: u64,
+    /// The cost the provider or gateway reported, in its own unit.
+    pub cost: f64,
+    /// Calls by the model that answered, when it differs from the one requested.
+    pub substituted: BTreeMap<String, usize>,
+    /// Wall time of each successful call.
+    pub latencies: Vec<Duration>,
+    /// Time to the first streamed chunk of each streamed call.
+    pub first_chunk: Vec<Duration>,
+}
+
+impl UsageTotals {
+    /// Count one finished call of `requested`.
+    pub fn record(
+        &mut self,
+        requested: &str,
+        ok: bool,
+        elapsed: Duration,
+        first: Option<Duration>,
+        usage: Option<Usage>,
+        retries: usize,
+    ) {
+        self.calls += 1;
+        self.retries += retries;
+        if !ok {
+            self.failed_calls += 1;
+            return;
+        }
+        self.latencies.push(elapsed);
+        self.first_chunk.extend(first);
+        let Some(u) = usage else { return };
+        self.input_tokens += u.input_tokens;
+        self.output_tokens += u.output_tokens;
+        self.cache_read_tokens += u.cache_read_tokens;
+        self.cache_write_tokens += u.cache_write_tokens;
+        self.reasoning_tokens += u.reasoning_tokens;
+        self.cost += u.cost.as_ref().map_or(0.0, |c| c.amount);
+        if u.served_other_than(requested) {
+            *self
+                .substituted
+                .entry(u.served_model.unwrap_or_default())
+                .or_default() += 1;
+        }
     }
 }
 
