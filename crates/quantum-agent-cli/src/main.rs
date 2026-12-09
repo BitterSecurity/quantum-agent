@@ -80,10 +80,10 @@ enum Cmd {
         path: Option<String>,
         #[arg(long, help = templates::help())]
         template: Option<String>,
-        /// Commit, tag or branch of quantum-agent-harness to take an agent template from (default:
-        /// its default branch). The generated project pins the resolved commit.
+        /// Commit, tag or branch of the quantum-agent repository to take an agent template from
+        /// (default: its default branch). The generated project pins the resolved commit.
         #[arg(long, value_name = "REV")]
-        harness_rev: Option<String>,
+        templates_rev: Option<String>,
     },
     /// 🏃‍♀️‍➡️ Run the server in development mode with hot reloading.
     Dev {
@@ -303,13 +303,13 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::New {
             path,
             template,
-            harness_rev,
+            templates_rev,
         } => {
-            let harness = templates::HarnessRef {
-                url: templates::HARNESS_REPOSITORY.to_string(),
-                rev: harness_rev,
+            let templates = templates::TemplatesRef {
+                url: templates::TEMPLATES_REPOSITORY.to_string(),
+                rev: templates_rev,
             };
-            let created = templates::create_new(path, template, source.as_ref(), &harness)?;
+            let created = templates::create_new(path, template, source.as_ref(), &templates)?;
             println!("🎉 New project created at {}", created.dir.display());
             for s in &created.sources {
                 println!("📦 {s}");
@@ -682,13 +682,13 @@ mod tests {
             "app",
             "--template",
             "agent",
-            "--harness-rev",
+            "--templates-rev",
             "abc",
         ])
         .unwrap();
-        let Cmd::New { harness_rev, .. } = c.command else {
+        let Cmd::New { templates_rev, .. } = c.command else {
             panic!()
         };
-        assert_eq!(harness_rev.as_deref(), Some("abc"));
+        assert_eq!(templates_rev.as_deref(), Some("abc"));
     }
 }
