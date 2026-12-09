@@ -1,4 +1,4 @@
-//! Every Rust path docs/UPSTREAM.md names.
+//! Every Rust path docs/harness/UPSTREAM.md names.
 
 use std::any::type_name;
 

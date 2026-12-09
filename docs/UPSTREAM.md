@@ -6,7 +6,7 @@ equivalence. The examples in this repository show the Rust APIs in runnable code
 
 The core exports commonly used types through `quantum_agent::prelude::*`. The `quantum-agent-llm` crate exports `ToolNode`, `tools_condition`, and `ValidationNode` at its root. It also provides `tool::{tool_fn, ToolOutput, ToolRef, ToolRuntime}`, `chat_model::{ChatModel, ChatModelRef, ModelRequest}`, message helpers, and `fake_chat_models::GenericFakeChatModel`.
 
-[Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) provides `create_quantum_agent`. Build a graph directly with the runtime when you need control over its nodes and edges.
+[`quantum-agent-harness`](../crates/quantum-agent-harness) provides `create_quantum_agent`. Build a graph directly with the runtime when you need control over its nodes and edges.
 
 | LangGraph Python | QuantumAgent Rust |
 |---|---|

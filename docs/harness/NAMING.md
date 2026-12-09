@@ -22,4 +22,4 @@ The library does not provide aliases for the older Rust names.
 - Prompt text and error messages sometimes mention Deep Agents or LangGraph because those strings are compared with upstream behavior.
 - Source comments name Python paths when they identify the behavior being compared.
 
-[PROVENANCE.md](../PROVENANCE.md) records the code origins and attribution. [UPSTREAM.md](UPSTREAM.md) maps the APIs.
+[PROVENANCE.md](../../PROVENANCE.md#harness) records the code origins and attribution. [UPSTREAM.md](UPSTREAM.md) maps the APIs.

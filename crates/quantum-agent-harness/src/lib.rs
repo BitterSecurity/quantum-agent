@@ -9,7 +9,7 @@
 //! Use [`browser`] for an application-owned browser session, [`middleware`] for optional
 //! agent behaviors, and [`backends`] for file and command execution. The agent design was
 //! inspired by [Deep Agents](https://github.com/langchain-ai/deepagents). The repository's
-//! `docs/UPSTREAM.md` maps familiar upstream API names to this crate.
+//! `docs/harness/UPSTREAM.md` maps familiar upstream API names to this crate.
 //!
 //! The Quantum Agent dependencies are re-exported ([`quantum_agent`],
 //! [`quantum_agent_llm`]), so a project can use their types through this crate.

@@ -15,4 +15,5 @@
 <!-- Commands you ran and their results. Report live model tests and their setup separately. -->
 
 - [ ] `bash tools/check.sh --services` passes
+- [ ] Added an entry under Unreleased in the root changelog that links this PR
 - [ ] No credentials or local configuration are committed

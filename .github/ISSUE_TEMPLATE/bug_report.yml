@@ -26,7 +26,7 @@ body:
     attributes:
       label: Version
       description: Crate names and versions, or the git commit you built.
-      placeholder: quantum-agent 0.0.1, quantum-agent-api 0.0.1, or a git commit
+      placeholder: quantum-agent 0.0.1, quantum-agent-harness 0.0.3, or a git commit
     validations:
       required: true
   - type: input

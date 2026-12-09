@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Quantum Agent is pre-1.0. Security fixes land on `main` and ship in the next
+Quantum Agent, including the Harness library, is pre-1.0. Security fixes land on `main` and ship in the next
 release. Only the latest version published on crates.io receives fixes. Upgrade
 to it before you report an issue in an older release.
 
@@ -37,6 +37,11 @@ a [RustSec](https://rustsec.org/) advisory.
 Report a vulnerability in the published crates or the source on `main`, for
 example a request that bypasses the API server's configured authentication,
 reads or changes data that authentication should protect, or makes the server
-execute code the client should not control. Report vulnerabilities in
+execute code the client should not control. For the Harness crate, an example
+is a file tool that escapes the permissions set with
+`FilesystemMiddleware::with_permissions`, or a documented result limit that
+does not hold. The Harness shell and browser tools run inside the backend or
+transport the application supplies. That host enforces command, credential,
+and network permissions, as the Harness README describes. Report vulnerabilities in
 third-party dependencies to those projects. If a dependency issue affects
 Quantum Agent in a way its maintainers cannot fix, report it here as well.

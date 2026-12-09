@@ -17,7 +17,7 @@ The comparison uses [LangGraph 1.2.24](https://github.com/langchain-ai/langgraph
 | SDK and CLI | [`sdk-py/`](https://github.com/langchain-ai/langgraph/tree/58a6e1cc5b7dfc3619fc6e7e7573b040d554649b/libs/sdk-py) and [`cli/`](https://github.com/langchain-ai/langgraph/tree/58a6e1cc5b7dfc3619fc6e7e7573b040d554649b/libs/cli) | [`quantum-agent-sdk`](../crates/quantum-agent-sdk) and [`quantum-agent-cli`](../crates/quantum-agent-cli) | [`api.rs`](../crates/quantum-agent-api/tests/api.rs) |
 | HTTP server | The LangGraph 1.2.24 repository does not contain the separately versioned server implementation | [`quantum-agent-api`](../crates/quantum-agent-api) implements its HTTP contract independently | [`api.rs`](../crates/quantum-agent-api/tests/api.rs), [`request_validation.rs`](../crates/quantum-agent-api/tests/request_validation.rs) |
 
-The Rust library exposes graph nodes, reducers, tools, and a model trait so applications can define their own agents. [`Quantum Agent Harness`](https://github.com/BitterSecurity/quantum-agent-harness) builds a configured agent graph on the same runtime. The API crate serves registered graphs; the SDK calls that server. A graph built directly with `StateGraph` does not require the API server or Harness.
+The Rust library exposes graph nodes, reducers, tools, and a model trait so applications can define their own agents. [`quantum-agent-harness`](../crates/quantum-agent-harness) builds a configured agent graph on the same runtime. The API crate serves registered graphs; the SDK calls that server. A graph built directly with `StateGraph` does not require the API server or Harness.
 
 ## Compatibility limits
 
