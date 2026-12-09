@@ -68,8 +68,9 @@ jobs:
           cargo deny --version
       - name: Verify workspace, examples, templates, and dependencies
         run: bash tools/check.sh --services
-      - name: Verify the harness registry package
-        run: cargo package --locked --package quantum-agent-harness
+      - name: Verify the llm and harness registry packages
+        # Packaged together so the harness resolves against this llm, not the one on crates.io.
+        run: cargo package --locked --package quantum-agent-llm --package quantum-agent-harness
       - name: Verify benchmark tables and runner
         run: |
           python3 benchmarks/archived-comparison/render.py --check
