@@ -9,9 +9,9 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
-quantum-agent = { path = "../crates/quantum-agent", version = "=0.0.1" }
-quantum-agent-llm = { path = "../crates/quantum-agent-llm", version = "=0.0.1", features = ["openai"] }
-quantum-agent-checkpoint-sqlite = { path = "../crates/quantum-agent-checkpoint-sqlite", version = "=0.0.1" }
+quantum-agent = { workspace = true }
+quantum-agent-llm = { workspace = true, features = ["openai"] }
+quantum-agent-checkpoint-sqlite = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

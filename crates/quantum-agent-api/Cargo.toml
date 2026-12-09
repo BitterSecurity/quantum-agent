@@ -22,8 +22,8 @@ tls = ["postgres", "quantum-agent-checkpoint-postgres/tls", "dep:rustls", "redis
 profiling = ["dep:pprof"]
 
 [dependencies]
-quantum-agent = { path = "../quantum-agent", version = "=0.0.1" }
-quantum-agent-checkpoint-postgres = { path = "../quantum-agent-checkpoint-postgres", version = "=0.0.1", optional = true }
+quantum-agent = { workspace = true }
+quantum-agent-checkpoint-postgres = { workspace = true, optional = true }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
 serde = { workspace = true }
@@ -41,7 +41,7 @@ tower-http = { version = "0.7", features = ["trace", "catch-panic", "request-id"
 tower = { version = "0.5", features = ["util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 # `get_client()` without a URL inside hosted graphs: the in-process transport (`loopback.rs`)
-quantum-agent-sdk = { path = "../quantum-agent-sdk", version = "=0.0.1" }
+quantum-agent-sdk = { workspace = true }
 http-body-util = "0.1"
 url = "2"
 base64 = "0.23"

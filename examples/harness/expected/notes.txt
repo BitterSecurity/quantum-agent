@@ -1,0 +1,7 @@
+human: When is the launch, who owns it, and what blocks it? Answer from the notes in the workspace.
+ai -> ls({"path":"/"})
+tool ls: ['/launch.md', '/team.md']
+ai -> read_file({"file_path":"/launch.md"}), read_file({"file_path":"/team.md"})
+tool read_file: @@ lines 1-5 of 5 @@\n# Launch plan\n\n- Date: Friday, 12 December\n- Owner: Mina Park\n- Blocker: the billing migration must finish first
+tool read_file: @@ lines 1-3 of 3 @@\n# Team\n\nMina Park runs the launch. Joon Lee owns billing.
+ai: From the notes:\n\n- **Launch date:** Friday, 12 December\n- **Owner:** Mina Park (she runs the launch; Joon Lee owns billing)\n- **Blocker:** the billing migration must finish first

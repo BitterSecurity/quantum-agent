@@ -1,0 +1,99 @@
+{
+ "$defs": {
+  "CriterionFail": {
+   "description": "Per-criterion grader verdict when the criterion fails.",
+   "properties": {
+    "name": {
+     "description": "Descriptive, functional statement of exactly what this criterion checks in the agent's output or transcript -- specific enough that another grader could evaluate it without re-reading the rubric. Prefer 'Response cites a source for every statistic' over 'Sources'. Reuse the exact same wording whenever this criterion is graded again.",
+     "title": "Name",
+     "type": "string"
+    },
+    "passed": {
+     "const": false,
+     "title": "Passed",
+     "type": "boolean"
+    },
+    "gap": {
+     "description": "Short, actionable description of what is missing or incorrect, specific enough for the agent to act on without further clarification.",
+     "title": "Gap",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "passed",
+    "gap"
+   ],
+   "title": "CriterionFail",
+   "type": "object"
+  },
+  "CriterionPass": {
+   "description": "Per-criterion grader verdict when the criterion passes.",
+   "properties": {
+    "name": {
+     "description": "Descriptive, functional statement of exactly what this criterion checks in the agent's output or transcript -- specific enough that another grader could evaluate it without re-reading the rubric. Prefer 'Response cites a source for every statistic' over 'Sources'. Reuse the exact same wording whenever this criterion is graded again.",
+     "title": "Name",
+     "type": "string"
+    },
+    "passed": {
+     "const": true,
+     "title": "Passed",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "passed"
+   ],
+   "title": "CriterionPass",
+   "type": "object"
+  }
+ },
+ "description": "Structured output the grader sub-agent must emit.\n\nPassed as `response_format=GraderResponse` to `create_quantum_agent` so the\nunderlying provider's structured output strategy is auto-selected.",
+ "properties": {
+  "result": {
+   "description": "Terminal verdict for this evaluation. Use 'satisfied' only when every criterion passes; 'needs_revision' when at least one criterion fails; 'failed' when the rubric cannot be evaluated.",
+   "enum": [
+    "satisfied",
+    "needs_revision",
+    "failed"
+   ],
+   "title": "Result",
+   "type": "string"
+  },
+  "explanation": {
+   "description": "One or two sentence verdict summary that will be sent back to the agent as feedback if the task needs to be reattempted.",
+   "title": "Explanation",
+   "type": "string"
+  },
+  "criteria": {
+   "description": "Per-criterion verdicts: exactly one entry for every criterion in the rubric, in rubric order. A verdict that does not account for the whole rubric is not usable, so never omit criteria or collapse several into one. Each entry carries `passed` True/False, plus a `gap` string when failing.",
+   "items": {
+    "discriminator": {
+     "mapping": {
+      "false": "#/$defs/CriterionFail",
+      "true": "#/$defs/CriterionPass"
+     },
+     "propertyName": "passed"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/CriterionPass"
+     },
+     {
+      "$ref": "#/$defs/CriterionFail"
+     }
+    ]
+   },
+   "title": "Criteria",
+   "type": "array"
+  }
+ },
+ "required": [
+  "result",
+  "explanation",
+  "criteria"
+ ],
+ "title": "GraderResponse",
+ "type": "object"
+}

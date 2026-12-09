@@ -9,7 +9,7 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
-quantum-agent = { path = "../quantum-agent", version = "=0.0.1" }
+quantum-agent = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 indexmap = { workspace = true, features = ["serde"] }
@@ -22,7 +22,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 futures = { workspace = true, optional = true }
 
 [dev-dependencies]
-quantum-agent-checkpoint-sqlite = { path = "../quantum-agent-checkpoint-sqlite", version = "=0.0.1" }
+quantum-agent-checkpoint-sqlite = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
 [features]
