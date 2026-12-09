@@ -23,19 +23,24 @@ def metadata() -> list[dict]:
     return [p for p in meta["packages"] if p["id"] in set(meta["workspace_members"])]
 
 
-def owner(path: str, packages: list[dict]) -> str:
-    """The package whose manifest directory or target source directory contains `path`."""
-    file = (root / path).resolve()
-    best, depth = "(none)", -1
-    for package in packages:
-        dirs = [Path(package["manifest_path"]).parent] + [Path(t["src_path"]).parent for t in package["targets"]]
-        for d in dirs:
-            if (file == d or d in file.parents) and len(d.parts) > depth:
-                best, depth = package["name"], len(d.parts)
-    return best
+def owners(packages: list[dict]) -> list[tuple[str, str]]:
+    """(directory prefix, package) pairs, longest directory first: each manifest directory and
+    each target source directory."""
+    pairs = {
+        (str(d) + "/", package["name"])
+        for package in packages
+        for d in [Path(package["manifest_path"]).parent] + [Path(t["src_path"]).parent for t in package["targets"]]
+    }
+    return sorted(pairs, key=lambda pair: -len(pair[0]))
+
+
+def owner(path: str, pairs: list[tuple[str, str]]) -> str:
+    file = str((root / path).resolve())
+    return next((name for prefix, name in pairs if file.startswith(prefix)), "(none)")
 
 
 def count_fmt(packages: list[dict]) -> Counter:
+    pairs = owners(packages)
     out = subprocess.run(["cargo", "fmt", "--all", "--check", "--", "--color", "never"], cwd=root, capture_output=True, text=True)
     text = out.stdout + out.stderr
     if re.search(r"^error", text, re.M):
@@ -45,7 +50,7 @@ def count_fmt(packages: list[dict]) -> Counter:
     for line in text.splitlines():
         header = re.match(r"Diff in (.+?):\d+:?$", line)
         if header:
-            current = owner(header.group(1), packages)
+            current = owner(header.group(1), pairs)
         elif line[:1] in "+-" and not line.startswith(("+++", "---")):
             counts[current] += 1
     return counts
