@@ -6,6 +6,8 @@
 //! Agents live in quantum-agent-harness (`create_quantum_agent`).
 
 pub mod chat_model;
+#[cfg(feature = "openai")]
+pub mod chunks;
 pub mod derive_schema;
 pub mod fake_chat_models;
 pub mod init_model;
@@ -13,7 +15,10 @@ pub mod interrupt;
 pub mod message_utils;
 pub mod messages;
 #[cfg(feature = "openai")]
+pub mod http;
+#[cfg(feature = "openai")]
 pub mod openai;
+pub mod pyjson;
 pub mod schema;
 pub mod tool;
 pub mod tool_node;

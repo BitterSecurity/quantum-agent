@@ -25,8 +25,10 @@ use quantum_agent::checkpoint::value::BoxFut;
 use quantum_agent::errors::{Fail, fail};
 use quantum_agent::pycompat::py_repr;
 
-#[path = "openai_pyjson.rs"]
-pub mod pyjson;
+pub use crate::chunks::{add_chunks, chunk_to_message, parse_partial_json};
+use crate::chunks::{closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy};
+use crate::http::{self, Failure, Sse};
+pub use crate::pyjson;
 #[path = "openai_responses.rs"]
 pub mod responses;
 
@@ -543,12 +545,7 @@ impl ChatOpenAi {
             return Err(fail("ValueError", "n must be 1 when streaming."));
         }
         let key = cfg.read_key()?;
-        let http = reqwest::Client::builder()
-            .connect_timeout(cfg.connect_timeout)
-            .read_timeout(cfg.read_timeout)
-            .tls_backend_preconfigured(tls_config()?)
-            .build()
-            .map_err(|e| fail("OpenAIError", format!("cannot build the HTTP client: {e}")))?;
+        let http = http::build_client(&cfg.base_url, cfg.connect_timeout, cfg.read_timeout).map_err(|e| fail("OpenAIError", e.0))?;
         Ok(ChatOpenAi { inner: Arc::new(Inner { http, key, cfg, usage: Arc::default() }) })
     }
 
@@ -890,31 +887,6 @@ impl BetaStream {
         c["response_metadata"] = Value::Object(out);
         Ok(Some(c))
     }
-}
-
-fn closing_chunk(id: &str, content: Value) -> Value {
-    json!({
-        "content": content, "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null,
-        "id": id, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": null, "tool_call_chunks": [],
-        "chunk_position": "last"
-    })
-}
-
-/// Python truthiness of a JSON value.
-pub(crate) fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
-/// `json.dumps(v, separators=(",", ":"))`.
-pub(crate) fn compact_json(v: &Value) -> String {
-    serde_json::to_string(v).unwrap_or_default()
 }
 
 /// Tool types `convert_to_openai_tool` returns unchanged.
@@ -1396,39 +1368,11 @@ impl Inner {
     async fn send(&self, req: &PreparedRequest) -> Result<(reqwest::Response, usize), Fail> {
         let url = format!("{}{}", self.cfg.base_url.trim_end_matches('/'), req.path);
         let bytes = serde_json::to_vec(&req.body).map_err(|e| fail("TypeError", e.to_string()))?;
-        let max = self.cfg.max_retries;
-        let mut attempt = 0;
-        loop {
-            let remaining = max - attempt;
-            let mut rb = self.http.post(&url);
-            for (k, v) in self.request_headers(req, attempt) {
-                rb = rb.header(k, v);
-            }
-            match rb.body(bytes.clone()).send().await {
-                Err(e) => {
-                    if remaining > 0 {
-                        tokio::time::sleep(retry_delay(attempt, None)).await;
-                        attempt += 1;
-                        continue;
-                    }
-                    return Err(if e.is_timeout() {
-                        fail("OpenAITimeoutError", "Request timed out.")
-                    } else {
-                        fail("OpenAIConnectionError", "Connection error.")
-                    });
-                }
-                Ok(resp) if !resp.status().is_success() => {
-                    if remaining > 0 && should_retry(&resp) {
-                        let d = retry_delay(attempt, Some(resp.headers()));
-                        drop(resp);
-                        tokio::time::sleep(d).await;
-                        attempt += 1;
-                        continue;
-                    }
-                    return Err(status_error(resp).await);
-                }
-                Ok(resp) => return Ok((resp, attempt)),
-            }
+        match http::post_with_retry(&self.http, &url, &bytes, self.cfg.max_retries, |attempt| self.request_headers(req, attempt)).await {
+            Ok(ok) => Ok(ok),
+            Err(Failure::Transport { timeout: true }) => Err(fail("OpenAITimeoutError", "Request timed out.")),
+            Err(Failure::Transport { timeout: false }) => Err(fail("OpenAIConnectionError", "Connection error.")),
+            Err(Failure::Status(resp)) => Err(status_error(resp).await),
         }
     }
 
@@ -1748,49 +1692,6 @@ impl ChatModel for ChatOpenAi {
 
 // ------------------------------------------------------------------------------ HTTP: retries and errors
 
-/// `_parse_retry_after_header` (seconds; dates are not parsed).
-fn retry_after(h: &reqwest::header::HeaderMap) -> Option<f64> {
-    for (name, div) in [("retry-after-ms", 1000.0), ("retry-after", 1.0)] {
-        if let Some(v) = h.get(name).and_then(|v| v.to_str().ok())
-            && let Ok(d) = v.trim().parse::<f64>()
-        {
-            return Some(if d.is_infinite() && !matches!(v.trim().to_lowercase().as_str(), "inf" | "+inf" | "infinity" | "+infinity") { 121.0 } else { d / div });
-        }
-    }
-    None
-}
-
-/// `_should_retry`.
-fn should_retry(resp: &reqwest::Response) -> bool {
-    if let Some(ra) = retry_after(resp.headers())
-        && ra.is_finite()
-        && ra > 120.0
-    {
-        return false;
-    }
-    match resp.headers().get("x-should-retry").and_then(|v| v.to_str().ok()) {
-        Some("true") => return true,
-        Some("false") => return false,
-        _ => {}
-    }
-    let s = resp.status().as_u16();
-    matches!(s, 408 | 409 | 429) || s >= 500
-}
-
-/// `_calculate_retry_timeout`.
-fn retry_delay(retries_taken: usize, h: Option<&reqwest::header::HeaderMap>) -> Duration {
-    if let Some(ra) = h.and_then(retry_after)
-        && ra.is_finite()
-        && ra > 0.0
-        && ra <= 120.0
-    {
-        return Duration::from_secs_f64(ra);
-    }
-    let sleep = (0.5 * 2f64.powi(retries_taken.min(1000) as i32)).min(8.0);
-    let rand = (uuid::Uuid::new_v4().as_u128() >> 64) as f64 / u64::MAX as f64;
-    Duration::from_secs_f64((sleep * (1.0 - 0.25 * rand)).max(0.0))
-}
-
 /// `_make_status_error_from_response` + langchain-openai's error classes.
 async fn status_error(resp: reqwest::Response) -> Fail {
     let status = resp.status().as_u16();
@@ -1821,74 +1722,6 @@ async fn status_error(resp: reqwest::Response) -> Fail {
         _ => "APIStatusError",
     };
     fail(kind, msg)
-}
-
-/// A server-sent event.
-struct SseEvent {
-    event: Option<String>,
-    data: String,
-}
-
-/// Incremental SSE decoder (the `openai` client's `SSEDecoder`).
-#[derive(Default)]
-struct Sse {
-    buf: String,
-    event: Option<String>,
-    data: Option<String>,
-}
-
-impl Sse {
-    fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) {
-        if line.is_empty() {
-            if self.data.is_some() || self.event.is_some() {
-                out.push(SseEvent { event: self.event.take(), data: self.data.take().unwrap_or_default() });
-            }
-            return;
-        }
-        if line.starts_with(':') {
-            return;
-        }
-        let (field, value) = match line.split_once(':') {
-            Some((f, v)) => (f, v.strip_prefix(' ').unwrap_or(v)),
-            None => (line, ""),
-        };
-        match field {
-            "event" => self.event = Some(value.to_string()),
-            "data" => match &mut self.data {
-                Some(d) => {
-                    d.push('\n');
-                    d.push_str(value);
-                }
-                None => self.data = Some(value.to_string()),
-            },
-            _ => {}
-        }
-    }
-
-    fn push(&mut self, bytes: &[u8]) -> Vec<SseEvent> {
-        let mut buf = std::mem::take(&mut self.buf);
-        buf.push_str(&String::from_utf8_lossy(bytes));
-        let mut out = Vec::new();
-        let mut start = 0;
-        while let Some(p) = buf[start..].find('\n') {
-            let line = &buf[start..start + p];
-            self.line(line.strip_suffix('\r').unwrap_or(line), &mut out);
-            start += p + 1;
-        }
-        buf.drain(..start);
-        self.buf = buf;
-        out
-    }
-
-    fn finish(&mut self) -> Vec<SseEvent> {
-        let mut out = Vec::new();
-        let rest = std::mem::take(&mut self.buf);
-        if !rest.is_empty() {
-            self.line(rest.trim_end_matches('\r'), &mut out);
-        }
-        self.line("", &mut out);
-        out
-    }
 }
 
 // ------------------------------------------------------------------------------ request mapping
@@ -2396,41 +2229,6 @@ pub fn message_from_response(r: &Value, id: &str) -> Value {
     }
 }
 
-static EMPTY_CHUNK: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
-    json!({
-        "content": "", "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null,
-        "id": null, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": null, "tool_call_chunks": [], "chunk_position": null
-    })
-});
-
-fn empty_chunk(id: &str) -> Value {
-    let mut c = EMPTY_CHUNK.clone();
-    *slot(&mut c, "id") = Value::String(id.to_string());
-    c
-}
-
-/// `&mut v[key]` without allocating `key` when the object has it (`IndexMut` builds a `String`
-/// for every lookup). A missing key or a non-object takes `IndexMut` itself: inserted at the
-/// end, Null made an object, any other value a panic.
-fn slot<'a>(v: &'a mut Value, key: &str) -> &'a mut Value {
-    if v.as_object().is_some_and(|o| o.contains_key(key)) {
-        return v.as_object_mut().and_then(|o| o.get_mut(key)).expect("checked");
-    }
-    &mut v[key]
-}
-
-/// The chunk reaches `emit` before a merge error is returned, so the stream still shows the
-/// chunk that failed to merge.
-fn push_chunk(acc: &mut Option<Value>, chunk: Value, emit: &mut (dyn FnMut(Value) + Send)) -> Result<(), Fail> {
-    let merged = match acc.take() {
-        None => Ok(chunk.clone()),
-        Some(a) => add_chunks(a, &chunk),
-    };
-    emit(chunk);
-    *acc = Some(merged?);
-    Ok(())
-}
-
 /// A stream event to an `AIMessageChunk` dict (`_convert_chunk_to_generation_chunk` and the
 /// core's metadata merge), or `None` for events without a delta.
 pub fn chunk_from_stream(raw: &Value, id: &str, base: Option<&Map<String, Value>>) -> Option<Value> {
@@ -2585,203 +2383,6 @@ fn text_delta_chunk(data: &str, id: &str, base: Option<&Map<String, Value>>) -> 
     }
     *slot(&mut c, "response_metadata") = Value::Object(meta);
     Some(c)
-}
-
-/// `AIMessageChunk.init_tool_calls`: `tool_calls`/`invalid_tool_calls` from `tool_call_chunks`.
-pub(crate) fn init_chunk_tool_calls(c: &mut Value) {
-    let mut ok = Vec::new();
-    let mut bad = Vec::new();
-    for t in c["tool_call_chunks"].as_array().map(Vec::as_slice).unwrap_or_default() {
-        let args = t.get("args").and_then(Value::as_str).unwrap_or("");
-        let parsed = if args.is_empty() { Some(json!({})) } else { parse_partial_json(args) };
-        match parsed {
-            Some(a) if a.is_object() => ok.push(json!({
-                "name": t.get("name").and_then(Value::as_str).unwrap_or(""), "args": a, "id": t.get("id"), "type": "tool_call"
-            })),
-            _ => bad.push(json!({"name": t.get("name"), "args": t.get("args"), "id": t.get("id"), "error": null, "type": "invalid_tool_call"})),
-        }
-    }
-    *slot(c, "tool_calls") = Value::Array(ok);
-    *slot(c, "invalid_tool_calls") = Value::Array(bad);
-}
-
-/// `parse_partial_json` (its `None` and decode errors both as `None`).
-pub fn parse_partial_json(s: &str) -> Option<Value> {
-    pyjson::parse_partial_json(s).ok().flatten()
-}
-
-// ------------------------------------------------------------------------------ chunk addition
-
-/// `merge_dicts`.
-fn merge_dicts(left: &mut Map<String, Value>, right: &Map<String, Value>) -> Result<(), Fail> {
-    for (k, rv) in right {
-        let Some(lv) = left.get_mut(k) else {
-            left.insert(k.clone(), rv.clone());
-            continue;
-        };
-        if lv.is_null() {
-            *lv = rv.clone();
-            continue;
-        }
-        if rv.is_null() {
-            continue;
-        }
-        match (lv, rv) {
-            (Value::String(l), Value::String(r)) => {
-                let keep = (k == "index" && l.starts_with("lc_")) || (matches!(k.as_str(), "id" | "output_version" | "model_provider") && l == r);
-                if !keep {
-                    l.push_str(r);
-                }
-            }
-            (Value::Object(l), Value::Object(r)) => merge_dicts(l, r)?,
-            (Value::Array(l), Value::Array(r)) => merge_lists(l, r)?,
-            (l, r) if *l == *r => {}
-            (Value::Number(l), Value::Number(r)) if l.is_i64() && r.is_i64() => {
-                *l = if matches!(k.as_str(), "index" | "created" | "timestamp") {
-                    r.clone()
-                } else {
-                    (l.as_i64().unwrap_or(0) + r.as_i64().unwrap_or(0)).into()
-                };
-            }
-            _ => return Err(fail("TypeError", format!("Additional kwargs key {k} already exists in left dict and value has unsupported type."))),
-        }
-    }
-    Ok(())
-}
-
-/// `merge_lists`: elements with an integer `index` merge into the element with that index.
-fn merge_lists(left: &mut Vec<Value>, right: &[Value]) -> Result<(), Fail> {
-    for e in right {
-        let idx = e.get("index").filter(|i| i.is_i64() || i.as_str().is_some_and(|s| s.starts_with("lc_")));
-        let Some(idx) = idx else {
-            left.push(e.clone());
-            continue;
-        };
-        let blank = |v: Option<&Value>| v.is_none_or(|v| v.is_null() || v.as_str() == Some(""));
-        let pos = left.iter().position(|l| l.get("index") == Some(idx) && (blank(l.get("id")) || blank(e.get("id")) || l.get("id") == e.get("id")));
-        match pos {
-            Some(p) => {
-                let mut ne = e.as_object().cloned().unwrap_or_default();
-                ne.shift_remove("type");
-                if let Some(l) = left[p].as_object_mut() {
-                    merge_dicts(l, &ne)?;
-                }
-            }
-            None => left.push(e.clone()),
-        }
-    }
-    Ok(())
-}
-
-/// `add_usage`: integer fields summed recursively.
-fn add_usage(l: &Value, r: &Value) -> Value {
-    match (l, r) {
-        (Value::Null, x) | (x, Value::Null) => x.clone(),
-        (Value::Object(a), Value::Object(b)) => {
-            let mut m = a.clone();
-            for (k, v) in b {
-                let s = m.get(k).map(|x| add_usage(x, v)).unwrap_or_else(|| v.clone());
-                m.insert(k.clone(), s);
-            }
-            Value::Object(m)
-        }
-        (Value::Number(a), Value::Number(b)) => json!(a.as_i64().unwrap_or(0) + b.as_i64().unwrap_or(0)),
-        (_, b) => b.clone(),
-    }
-}
-
-/// The merged chunk's id (`add_ai_message_chunks`): the first provider id, else the first
-/// `lc_run-` id, else the first id. True when that is `b`'s.
-fn id_from_b(a: &Value, b: &Value) -> bool {
-    let provider = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty() && !s.starts_with("lc_"));
-    let run = |v: &Value| v.as_str().is_some_and(|s| s.starts_with("lc_run-"));
-    if provider(a) {
-        false
-    } else if provider(b) {
-        true
-    } else if run(a) {
-        false
-    } else if run(b) {
-        true
-    } else {
-        !a.as_str().is_some_and(|s| !s.is_empty())
-    }
-}
-
-/// `merge_content`: strings concatenate, lists merge by `index`.
-fn merge_content(l: Value, r: &Value) -> Result<Value, Fail> {
-    Ok(match (l, r) {
-        (Value::String(mut l), Value::String(r)) => {
-            l.push_str(r);
-            Value::String(l)
-        }
-        (Value::Array(mut l), Value::Array(r)) => {
-            merge_lists(&mut l, r)?;
-            Value::Array(l)
-        }
-        (Value::String(l), Value::Array(r)) => {
-            let mut v = if l.is_empty() { vec![] } else { vec![json!(l)] };
-            v.extend(r.iter().cloned());
-            Value::Array(v)
-        }
-        (Value::Array(mut l), Value::String(r)) => {
-            if !r.is_empty() {
-                l.push(json!(r));
-            }
-            Value::Array(l)
-        }
-        (l, _) => l,
-    })
-}
-
-/// `AIMessageChunk + AIMessageChunk` (`add_ai_message_chunks`).
-pub fn add_chunks(mut a: Value, b: &Value) -> Result<Value, Fail> {
-    let content = slot(&mut a, "content").take();
-    *slot(&mut a, "content") = merge_content(content, &b["content"])?;
-    for key in ["additional_kwargs", "response_metadata"] {
-        let mut l = match slot(&mut a, key).take() {
-            Value::Object(m) => m,
-            _ => Map::new(),
-        };
-        if let Some(r) = b[key].as_object() {
-            merge_dicts(&mut l, r)?;
-        }
-        *slot(&mut a, key) = Value::Object(l);
-    }
-    let mut tcc = match slot(&mut a, "tool_call_chunks").take() {
-        Value::Array(v) => v,
-        _ => Vec::new(),
-    };
-    merge_lists(&mut tcc, b["tool_call_chunks"].as_array().map(Vec::as_slice).unwrap_or(&[]))?;
-    for t in &mut tcc {
-        if let Some(o) = t.as_object_mut() {
-            o.insert("type".into(), json!("tool_call_chunk"));
-        }
-    }
-    *slot(&mut a, "tool_call_chunks") = Value::Array(tcc);
-    let usage = slot(&mut a, "usage_metadata").take();
-    *slot(&mut a, "usage_metadata") = match (usage, &b["usage_metadata"]) {
-        (l, Value::Null) => l,
-        (l, r) => add_usage(&l, r),
-    };
-    if id_from_b(&a["id"], &b["id"]) {
-        *slot(&mut a, "id") = b["id"].clone();
-    }
-    if b["chunk_position"] == "last" {
-        *slot(&mut a, "chunk_position") = json!("last");
-    }
-    init_chunk_tool_calls(&mut a);
-    Ok(a)
-}
-
-/// `message_chunk_to_message`: the merged chunk as an `AIMessage` dict.
-pub fn chunk_to_message(mut c: Value) -> Value {
-    if let Some(o) = c.as_object_mut() {
-        o.shift_remove("tool_call_chunks");
-        o.shift_remove("chunk_position");
-        o.insert("type".into(), json!("ai"));
-    }
-    c
 }
 
 #[cfg(test)]
@@ -2956,23 +2557,6 @@ mod tests {
     }
 
     #[test]
-    fn sse_decoding() {
-        let mut s = Sse::default();
-        let mut evs = s.push(b"event: response.created\ndata: {\"a\"");
-        evs.extend(s.push(b":1}\n\ndata: [DONE]\n\n"));
-        assert_eq!(evs.len(), 2);
-        assert_eq!(evs[0].event.as_deref(), Some("response.created"));
-        assert_eq!(evs[0].data, "{\"a\":1}");
-        assert_eq!(evs[1].data, "[DONE]");
-        let mut s = Sse::default();
-        let mut evs = s.push(b"data: a\r\ndata:\r\n: note\ndata: b\n\ndata");
-        evs.extend(s.push(b": c\n"));
-        evs.extend(s.finish());
-        let data: Vec<&str> = evs.iter().map(|e| e.data.as_str()).collect();
-        assert_eq!(data, ["a\n\nb", "c"]);
-    }
-
-    #[test]
     fn text_events_take_the_typed_path() {
         let base: Map<String, Value> = serde_json::from_value(json!({"headers": {"x-request-id": "r1"}})).unwrap();
         let typed = [
@@ -3097,24 +2681,6 @@ pub fn client_headers(async_client: bool) -> Vec<(&'static str, String)> {
     ]
 }
 
-
-/// The client's TLS configuration: what reqwest builds for rustls (the platform verifier over
-/// the system roots, TLS 1.2/1.3, SNI, no client auth; ALPN `http/1.1`, as httpx without
-/// HTTP/2), on the `ring` provider instead of reqwest's default `aws-lc-rs`. aws-lc seeds its
-/// DRBG from CPU-jitter entropy on first use, ~50 ms of CPU in the first handshake of each
-/// process; ring takes its randomness from the OS, as OpenSSL does under openai-python.
-fn tls_config() -> Result<rustls::ClientConfig, Fail> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier = rustls_platform_verifier::Verifier::new(provider.clone()).map_err(|e| fail("OpenAIError", format!("cannot load the TLS roots: {e}")))?;
-    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| fail("OpenAIError", format!("TLS configuration: {e}")))?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(tls)
-}
 
 /// langchain-openai's bundled model profiles (`langchain_openai/data/_profiles.py`,
 /// `_PROFILES`, captured as JSON for this crate).
