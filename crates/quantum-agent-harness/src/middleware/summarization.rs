@@ -1062,28 +1062,23 @@ fn check_summary(v: Value) -> Result<String, Fail> {
     }
 }
 
-/// `default_retry_on`: every error but a `ModelError` not marked retryable.
+/// `default_retry_on`: every error but a `ModelError` not marked retryable. The provider
+/// error kinds of `quantum_agent_llm::model::LlmError` (`OpenAI…`, `Anthropic…`) are matched by
+/// their class suffix, so a wire added later needs no entry here.
 pub fn default_retry_on(e: &Fail) -> bool {
     if matches!(e, Fail::Interrupt(_) | Fail::Parent(_)) {
         return false;
     }
-    !matches!(
-        e.kind(),
-        "ModelError"
-            | "ModelAuthenticationError"
-            | "ModelPermissionDeniedError"
-            | "ModelInvalidRequestError"
-            | "ModelNotFoundError"
-            | "ContextOverflowError"
-            | "ModelRefusalError"
-            | "OpenAIAPIContextOverflowError"
-            | "OpenAIAuthenticationError"
-            | "OpenAIContextOverflowError"
-            | "OpenAIInvalidRequestError"
-            | "OpenAIModelNotFoundError"
-            | "OpenAIPermissionDeniedError"
-            | "OpenAIRefusalError"
-    )
+    const FINAL: [&str; 6] = [
+        "AuthenticationError",
+        "PermissionDeniedError",
+        "InvalidRequestError",
+        "ModelNotFoundError",
+        "ContextOverflowError",
+        "RefusalError",
+    ];
+    let kind = e.kind();
+    kind != "ModelError" && !FINAL.iter().any(|s| kind.ends_with(s))
 }
 
 /// `RunnableRetry` defaults (`with_retry`): 3 attempts.

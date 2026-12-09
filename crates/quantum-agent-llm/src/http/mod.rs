@@ -9,5 +9,5 @@ pub mod sse;
 
 pub use client::{BuildError, build_client, is_loopback_host};
 pub use post::{Failure, post_with_retry};
-pub use retry::{retry_after, retry_delay, should_retry};
+pub use retry::{retry_after, retry_after_duration, retry_delay, should_retry};
 pub use sse::{Sse, SseEvent};

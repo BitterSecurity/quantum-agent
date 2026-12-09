@@ -28,6 +28,7 @@ use quantum_agent::pycompat::py_repr;
 pub use crate::chunks::{add_chunks, chunk_to_message, parse_partial_json};
 use crate::chunks::{closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy};
 use crate::http::{self, Failure, Sse};
+use crate::model::{Delivery, LlmError, Usage, Vendor, Wire};
 pub use crate::pyjson;
 #[path = "openai_responses.rs"]
 pub mod responses;
@@ -158,6 +159,9 @@ pub struct OpenAiConfig {
     pub read_timeout: Duration,
     /// `max_retries=` (openai-python's default 2).
     pub max_retries: usize,
+    /// The vendor whose model answers when this client speaks to a gateway: it names the
+    /// `model_provider` of replies and the `ls_provider` of streamed chunks. `None`: `openai`.
+    pub upstream: Option<Vendor>,
 }
 
 impl OpenAiConfig {
@@ -207,7 +211,19 @@ impl OpenAiConfig {
             connect_timeout: Duration::from_secs(5),
             read_timeout: Duration::from_secs(600),
             max_retries: 2,
+            upstream: None,
         }
+    }
+
+    /// The vendor behind this client's model ([`Self::upstream`]).
+    pub fn upstream(mut self, v: Vendor) -> Self {
+        self.upstream = Some(v);
+        self
+    }
+
+    /// The LangChain provider tag of this client's replies.
+    pub fn provider_tag(&self) -> &'static str {
+        self.upstream.map_or("openai", Vendor::tag)
     }
 
     /// `ChatOpenAI(model=model)` configured from the environment as the `openai` client is:
@@ -398,8 +414,15 @@ pub struct UsageTotals {
     pub retries: usize,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// Input tokens read from / written to the prompt cache.
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+    /// Output tokens spent on reasoning, when reported.
+    pub reasoning_tokens: u64,
     /// `usage.cost` when the provider reports one (OpenRouter-style gateways), in its currency.
     pub cost: f64,
+    /// Calls by the model that answered, when it differs from the one requested.
+    pub substituted: std::collections::BTreeMap<String, usize>,
     /// Wall time of each successful call.
     pub latencies: Vec<Duration>,
     /// Time to the first streamed chunk of each streamed call.
@@ -594,7 +617,7 @@ impl ChatOpenAi {
     pub fn ls_params(&self) -> Map<String, Value> {
         let c = &self.inner.cfg;
         let mut m = Map::new();
-        m.insert("ls_provider".into(), json!("openai"));
+        m.insert("ls_provider".into(), json!(c.provider_tag()));
         m.insert("ls_model_name".into(), json!(c.model));
         m.insert("ls_model_type".into(), json!("chat"));
         if let Some(t) = c.temperature {
@@ -1303,7 +1326,7 @@ impl Inner {
         Ok(PreparedRequest { path: if responses { "/responses" } else { "/chat/completions" }, body: Value::Object(body) })
     }
 
-    fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<&Value>, retries: usize) {
+    fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<Usage>, retries: usize) {
         let mut u = self.usage.lock().unwrap();
         u.calls += 1;
         u.retries += retries;
@@ -1316,10 +1339,23 @@ impl Inner {
             u.first_chunk.push(f);
         }
         if let Some(us) = usage {
-            u.input_tokens += us.get("prompt_tokens").or_else(|| us.get("input_tokens")).and_then(Value::as_u64).unwrap_or(0);
-            u.output_tokens += us.get("completion_tokens").or_else(|| us.get("output_tokens")).and_then(Value::as_u64).unwrap_or(0);
-            u.cost += us.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+            u.input_tokens += us.input_tokens;
+            u.output_tokens += us.output_tokens;
+            u.cache_read_tokens += us.cache_read_tokens;
+            u.cache_write_tokens += us.cache_write_tokens;
+            u.reasoning_tokens += us.reasoning_tokens;
+            u.cost += us.cost.as_ref().map_or(0.0, |c| c.amount);
+            if us.served_other_than(&self.cfg.model) {
+                *u.substituted.entry(us.served_model.unwrap_or_default()).or_default() += 1;
+            }
         }
+    }
+
+    /// The usage of a finished call: the reply's `usage` and the model that answered.
+    fn call_usage(raw_usage: Option<&Value>, served: Option<&Value>) -> Option<Usage> {
+        let mut u = raw_usage.map(Usage::from_openai)?;
+        u.served_model = served.and_then(Value::as_str).map(String::from);
+        Some(u)
     }
 
     /// The headers openai-python sends with one attempt: the client's (`Accept`, `Content-Type`,
@@ -1370,9 +1406,9 @@ impl Inner {
         let bytes = serde_json::to_vec(&req.body).map_err(|e| fail("TypeError", e.to_string()))?;
         match http::post_with_retry(&self.http, &url, &bytes, self.cfg.max_retries, |attempt| self.request_headers(req, attempt)).await {
             Ok(ok) => Ok(ok),
-            Err(Failure::Transport { timeout: true }) => Err(fail("OpenAITimeoutError", "Request timed out.")),
-            Err(Failure::Transport { timeout: false }) => Err(fail("OpenAIConnectionError", "Connection error.")),
-            Err(Failure::Status(resp)) => Err(status_error(resp).await),
+            Err(Failure::Transport { timeout: true }) => Err(LlmError::timeout(wire_of(req.path)).into()),
+            Err(Failure::Transport { timeout: false }) => Err(LlmError::connection(wire_of(req.path), None).into()),
+            Err(Failure::Status(resp)) => Err(status_error(wire_of(req.path), resp).await),
         }
     }
 
@@ -1392,15 +1428,19 @@ impl Inner {
             validate_input_tools(&req.body)?;
         }
         let started = Instant::now();
+        let wire = wire_of(req.path);
         let work = async {
             let (resp, retries) = self.send(&req).await?;
             let meta = self.headers_meta(&resp);
-            let text = resp.text().await.map_err(|e| fail("OpenAIConnectionError", format!("Connection error: {}", e.without_url())))?;
-            let raw: Value = serde_json::from_str(&text).map_err(|e| fail("APIResponseValidationError", format!("{e}: {}", text.chars().take(500).collect::<String>())))?;
+            let text = resp.text().await.map_err(|e| LlmError::connection(wire, Some(&e.without_url().to_string())))?;
+            let raw: Value = serde_json::from_str(&text).map_err(|e| {
+                let head: String = text.chars().take(500).collect();
+                LlmError::protocol(wire, Delivery::PreStream, format!("{e}: {head}"))
+            })?;
             Ok::<_, Fail>((raw, meta, retries))
         };
         let res = match self.cfg.timeout {
-            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(fail("OpenAITimeoutError", "Request timed out."))),
+            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
         let (raw, meta, retries) = match res {
@@ -1415,8 +1455,13 @@ impl Inner {
         } else {
             chat_result(&raw, run, meta, req.body.get("response_format").is_some())
         };
-        self.record(out.is_ok(), started, None, raw.get("usage"), retries);
-        out
+        let usage = Self::call_usage(raw.get("usage"), raw.get("model"));
+        self.record(out.is_ok(), started, None, usage, retries);
+        let provider = self.cfg.provider_tag();
+        out.map(|mut ms| {
+            ms.iter_mut().for_each(|m| retag(provider, m));
+            ms
+        })
     }
 
     /// Streamed call: each chunk (with LangChain's metadata merge and run id) goes to `emit`;
@@ -1434,6 +1479,8 @@ impl Inner {
         let mut usage = None;
         let mut retries = 0;
         let is_responses = req.path == "/responses";
+        let wire = wire_of(req.path);
+        let provider = self.cfg.provider_tag();
         // a `response_format` streams through `beta.chat.completions.stream` (typed events)
         let mut beta = (!is_responses && req.body.get("response_format").is_some()).then(BetaStream::default);
         let work = async {
@@ -1457,10 +1504,11 @@ impl Inner {
                         first = Some(started.elapsed());
                     }
                     base = None;
-                    push_chunk(&mut acc, chunk, emit)?;
+                    push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                     return Ok(true);
                 }
-                let raw: Value = serde_json::from_str(data).map_err(|e| fail("APIError", format!("invalid stream event: {e}")))?;
+                let raw: Value = serde_json::from_str(data)
+                    .map_err(|e| LlmError::stream_event(wire, format!("invalid stream event: {e}"), false))?;
                 if event == Some("error") || (!is_responses && raw.get("error").is_some_and(truthy)) {
                     let e = raw.get("error").unwrap_or(&raw);
                     let msg = e.get("message").and_then(Value::as_str).unwrap_or("An error occurred during streaming").to_string();
@@ -1468,7 +1516,7 @@ impl Inner {
                     let ty = e.get("type").and_then(Value::as_str);
                     let server = code == Some("server_error") || ty == Some("server_error");
                     if !is_responses || event == Some("error") && raw.get("type").is_none() {
-                        return Err(fail(if server { "OpenAIStreamServerError" } else { "APIError" }, msg));
+                        return Err(LlmError::stream_event(wire, msg, server).into());
                     }
                 }
                 if first.is_none() {
@@ -1482,7 +1530,7 @@ impl Inner {
                         if chunk["id"].is_null() {
                             chunk["id"] = json!(run);
                         }
-                        push_chunk(&mut acc, chunk, emit)?;
+                        push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                     }
                     return Ok(true);
                 }
@@ -1505,11 +1553,13 @@ impl Inner {
                 if chunk["id"].is_null() {
                     chunk["id"] = json!(run);
                 }
-                push_chunk(&mut acc, chunk, emit)?;
+                push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                 Ok(true)
             };
             'outer: while let Some(bytes) = body.next().await {
-                let bytes = bytes.map_err(|e| if e.is_timeout() { fail("OpenAITimeoutError", "Request timed out.") } else { fail("OpenAIConnectionError", "Connection error.") })?;
+                let bytes = bytes.map_err(|e| {
+                    if e.is_timeout() { LlmError::timeout(wire) } else { LlmError::connection(wire, None) }
+                })?;
                 for ev in sse.push(&bytes) {
                     if !on_event(&ev.data, ev.event.as_deref())? {
                         break 'outer;
@@ -1526,7 +1576,7 @@ impl Inner {
             if let Some(b) = beta.as_ref()
                 && let Some(chunk) = b.final_chunk(run, &self.cfg.model)?
             {
-                push_chunk(&mut acc, chunk, emit)?;
+                push_chunk(&mut acc, retagged(provider, chunk), emit)?;
             }
             let empty = if is_responses { json!([]) } else { json!("") };
             Ok::<_, Fail>(chunk_to_message(acc.unwrap_or_else(|| {
@@ -1536,10 +1586,11 @@ impl Inner {
             })))
         };
         let res = match self.cfg.timeout {
-            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(fail("OpenAITimeoutError", "Request timed out."))),
+            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        self.record(res.is_ok(), started, first, usage.as_ref(), retries);
+        let served = res.as_ref().ok().and_then(|m| m.pointer("/response_metadata/model_name"));
+        self.record(res.is_ok(), started, first, Self::call_usage(usage.as_ref(), served), retries);
         res
     }
 
@@ -1692,36 +1743,34 @@ impl ChatModel for ChatOpenAi {
 
 // ------------------------------------------------------------------------------ HTTP: retries and errors
 
-/// `_make_status_error_from_response` + langchain-openai's error classes.
-async fn status_error(resp: reqwest::Response) -> Fail {
+/// The wire a prepared request's path belongs to.
+fn wire_of(path: &str) -> Wire {
+    if path == "/responses" { Wire::Responses } else { Wire::ChatCompletions }
+}
+
+/// `_make_status_error_from_response` + langchain-openai's error classes ([`LlmError`]).
+async fn status_error(wire: Wire, resp: reqwest::Response) -> Fail {
     let status = resp.status().as_u16();
+    let retry_after = http::retry_after_duration(resp.headers());
     let text = resp.text().await.unwrap_or_default();
-    let t = text.trim();
-    // the body's `error.message` only (the body itself stays on the exception)
-    let mut msg = format!("Error code: {status}");
-    if let Ok(body) = serde_json::from_str::<Value>(t) {
-        let e = body.get("error").filter(|_| body.is_object()).unwrap_or(&body);
-        if let Some(m) = e.get("message").and_then(Value::as_str).filter(|m| !m.is_empty()) {
-            msg.push_str(" - ");
-            msg.push_str(m);
-        }
+    LlmError::from_status(wire, status, retry_after, &text).into()
+}
+
+/// A reply names the vendor behind its model, not the wire, in `model_provider`.
+fn retag(provider: &str, v: &mut Value) {
+    if provider == "openai" {
+        return;
     }
-    let kind = match status {
-        400 if ["context_length_exceeded", "Input tokens exceed the configured limit", "prompt is too long", "ContextWindowExceededError"].iter().any(|s| msg.contains(s)) => {
-            "OpenAIContextOverflowError"
-        }
-        400 => "OpenAIInvalidRequestError",
-        _ if msg.contains("exceeds the context window") => "OpenAIAPIContextOverflowError",
-        401 => "OpenAIAuthenticationError",
-        403 => "OpenAIPermissionDeniedError",
-        404 => "OpenAIModelNotFoundError",
-        409 => "ConflictError",
-        422 => "UnprocessableEntityError",
-        429 => "OpenAIRateLimitError",
-        s if s >= 500 => "OpenAIAPIError",
-        _ => "APIStatusError",
-    };
-    fail(kind, msg)
+    if let Some(rm) = v.get_mut("response_metadata").and_then(Value::as_object_mut)
+        && rm.contains_key("model_provider")
+    {
+        rm.insert("model_provider".into(), json!(provider));
+    }
+}
+
+fn retagged(provider: &str, mut v: Value) -> Value {
+    retag(provider, &mut v);
+    v
 }
 
 // ------------------------------------------------------------------------------ request mapping

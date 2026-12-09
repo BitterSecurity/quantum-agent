@@ -29,6 +29,11 @@ pub fn retry_after(h: &HeaderMap) -> Option<f64> {
     None
 }
 
+/// [`retry_after`] as a duration: a finite, non-negative wait.
+pub fn retry_after_duration(h: &HeaderMap) -> Option<Duration> {
+    retry_after(h).filter(|s| s.is_finite() && *s >= 0.0).map(Duration::from_secs_f64)
+}
+
 /// `_should_retry`: `x-should-retry` decides when present, else 408, 409, 429 and 5xx; a
 /// `retry-after` beyond 120 s never retries.
 pub fn should_retry(status: StatusCode, headers: &HeaderMap) -> bool {

@@ -14,6 +14,7 @@ pub mod init_model;
 pub mod interrupt;
 pub mod message_utils;
 pub mod messages;
+pub mod model;
 #[cfg(feature = "openai")]
 pub mod http;
 #[cfg(feature = "openai")]

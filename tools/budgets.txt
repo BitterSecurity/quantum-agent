@@ -11,5 +11,5 @@ quantum-agent-cli 0 1755
 quantum-agent-derive 0 45
 quantum-agent-examples 0 15
 quantum-agent-harness-examples 0 0
-quantum-agent-llm 7 4185
+quantum-agent-llm 7 4165
 quantum-agent-sdk 0 2743

@@ -1,0 +1,16 @@
+//! Provider-independent model data: which wire a request speaks, how a configured model name
+//! relates to the vendor's own name, what a model supports, what a call used and cost, and how a
+//! failed call is classified. Always compiled and free of HTTP, so a gateway adapter, a wire
+//! client and the harness all read the same types.
+
+pub mod error;
+pub mod info;
+pub mod model_ref;
+pub mod usage;
+pub mod wire;
+
+pub use error::{Delivery, ErrorClass, LlmError};
+pub use info::{Catalog, ModelInfo};
+pub use model_ref::{ModelRef, Vendor, base_model, claude_name};
+pub use usage::{Cost, CostSource, Usage};
+pub use wire::Wire;
