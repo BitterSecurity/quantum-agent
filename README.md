@@ -4,13 +4,13 @@ Quantum Agent is a Rust framework for building stateful agents. It provides grap
 
 Quantum Agent was inspired by [LangGraph](https://github.com/langchain-ai/langgraph).
 
-This repository contains the runtime, API server, SDK, CLI, and graph building blocks. [Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) builds agents with `create_quantum_agent` on top of them.
+This repository contains the runtime, API server, SDK, CLI, and graph building blocks. The [`quantum-agent-harness`](crates/quantum-agent-harness/) crate builds agents with `create_quantum_agent` on top of them.
 
 Use the crates.io packages with Rust 1.100 or later.
 
 ## Install
 
-Add only the crates your project needs. The packages below use the same release version.
+Add only the crates your project needs. The packages below use the same release version, except `quantum-agent-harness`.
 
 ```toml
 [dependencies]
@@ -19,6 +19,8 @@ quantum-agent = "=0.0.1"
 quantum-agent-llm = "=0.0.1"
 # Add this crate for SqliteSaver. For PostgreSQL, use quantum-agent-checkpoint-postgres.
 quantum-agent-checkpoint-sqlite = "=0.0.1"
+# Add this crate for create_quantum_agent and the harness middleware (published at 0.0.3).
+# quantum-agent-harness = "0.0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
@@ -107,11 +109,11 @@ async fn main() -> Result<(), Fail> {
 }
 ```
 
-The code above is [examples/src/bin/quickstart.rs](examples/src/bin/quickstart.rs). Run `cargo run -p quantum-agent-examples --bin quickstart`. It prints `It is sunny in Seoul.`
+The code above is [examples/graph/src/bin/quickstart.rs](examples/graph/src/bin/quickstart.rs). Run `cargo run -p quantum-agent-examples --bin quickstart`. It prints `It is sunny in Seoul.`
 
 For a real model, enable `features = ["openai"]` on `quantum-agent-llm`. Wrap `openai::ChatOpenAi::new(OpenAiConfig::new(base_url, model))?` in an `Arc` and pass it as the model. `init_model::init_chat_model("openai:<model-name>", None)` reads `OPENAI_API_KEY` and `OPENAI_BASE_URL` from the environment.
 
-Quantum Agent Harness provides `create_quantum_agent` for ready-made agents.
+The [`quantum-agent-harness`](crates/quantum-agent-harness/) crate provides `create_quantum_agent` for ready-made agents. Its published version is 0.0.3 while the other crates are at 0.0.1; the next release puts every crate on one version.
 
 ## Persist graph state
 
@@ -133,7 +135,7 @@ for (thread, line) in turns {
 }
 ```
 
-[examples/src/bin/persistence.rs](examples/src/bin/persistence.rs) shows checkpoint history and replay from an earlier checkpoint. For SQLite, use `Saver::new(SqliteSaver::from_conn_string(path)?)` with `quantum_agent_checkpoint_sqlite::SqliteSaver`.
+[examples/graph/src/bin/persistence.rs](examples/graph/src/bin/persistence.rs) shows checkpoint history and replay from an earlier checkpoint. For SQLite, use `Saver::new(SqliteSaver::from_conn_string(path)?)` with `quantum_agent_checkpoint_sqlite::SqliteSaver`.
 
 ## Human-in-the-loop
 
@@ -152,7 +154,7 @@ builder.add_node("approval", |state: Approval, ctx: NodeCtx| async move {
 })?;
 ```
 
-Read pending interrupts with `invoke_v2(…).await?.typed_interrupts()`. [examples/src/bin/interrupts.rs](examples/src/bin/interrupts.rs) shows the complete flow.
+Read pending interrupts with `invoke_v2(…).await?.typed_interrupts()`. [examples/graph/src/bin/interrupts.rs](examples/graph/src/bin/interrupts.rs) shows the complete flow.
 
 ## Stream graph output
 
@@ -171,7 +173,7 @@ let opts = RunOpts {
 };
 ```
 
-A node emits `custom` events with `ctx.write(value)`. A model invoked with `ModelRequest::with_stream(&ctx)` emits tokens through `messages`. See [examples/src/bin/streaming.rs](examples/src/bin/streaming.rs).
+A node emits `custom` events with `ctx.write(value)`. A model invoked with `ModelRequest::with_stream(&ctx)` emits tokens through `messages`. See [examples/graph/src/bin/streaming.rs](examples/graph/src/bin/streaming.rs).
 
 ## Stream to web and desktop apps with AG-UI
 
@@ -190,7 +192,7 @@ See [AG-UI integration](docs/AG-UI.md) for a JavaScript client, the event mappin
 
 ## Examples
 
-All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/expected/`.
+All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/graph/expected/`.
 
 | Example | Demonstrates |
 | --- | --- |
@@ -210,7 +212,7 @@ All examples in `examples/` run without network access. `cargo test -p quantum-a
 cargo run -p quantum-agent-examples --bin persistence
 ```
 
-Quantum Agent Harness contains examples built with `create_quantum_agent`.
+[`examples/harness`](examples/harness/) contains examples built with `create_quantum_agent`, and [`examples/fs-agent`](examples/fs-agent/) compares a read-only file agent with its Deep Agents twin.
 
 ## Benchmarks
 
@@ -250,11 +252,13 @@ These results compare Python LangGraph with an earlier Rust runtime from which Q
 | Path | Content |
 |---|---|
 | `crates/` | Runtime, API server, SDK, CLI, storage, language-model building blocks, and supporting crates |
-| `examples/` | Runnable graphs, tools, persistence, and streaming examples |
+| `examples/` | `graph/`: runnable graphs, tools, persistence, and streaming; `harness/`: agents built with `create_quantum_agent`; `fs-agent/`: a file agent compared with its Deep Agents twin |
+| `templates/` | Agent project templates that `quantum-agent new` copies |
 | [`docs/RUNTIME_ARCHITECTURE.md`](docs/RUNTIME_ARCHITECTURE.md) | Runtime code map and LangGraph compatibility limits |
 | [`benchmarks/`](benchmarks/README.md) | Server load benchmark, recorded LangGraph comparison, and checkpoint backend measurements |
-| `tools/check.sh` | Local verification script |
+| `tools/check.sh` | Local verification script, with the crate layers in `tools/layers.toml` |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution and local test guidance |
+| [`docs/harness/`](docs/harness/UPSTREAM.md) | Deep Agents mapping and naming rules of the harness crate |
 | [`docs/RELEASING.md`](docs/RELEASING.md) | Crate release procedure and publish order |
 
 The SDK crate is an HTTP client for Quantum Agent servers. The API crate hosts

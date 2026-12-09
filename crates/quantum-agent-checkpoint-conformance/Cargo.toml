@@ -9,7 +9,7 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
-quantum-agent-checkpoint = { path = "../quantum-agent-checkpoint", version = "=0.0.1" }
+quantum-agent-checkpoint = { workspace = true }
 serde_json = { workspace = true }
 indexmap = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }

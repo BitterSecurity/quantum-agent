@@ -9,7 +9,7 @@ This guide describes the CLI on `main`. The published `quantum-agent-cli` 0.0.1 
 | Tool | Needed for |
 | --- | --- |
 | Rust 1.100 or later, with `cargo` | Installing the CLI. `dev` builds the generated server with `cargo`. |
-| `git` | `new` with an agent template. It clones Quantum Agent Harness with your `git`. |
+| `git` | `new` with an agent template. It clones the Quantum Agent repository with your `git`. |
 | Docker with BuildKit, and Docker Compose | `build`, `up`, `down`, and `dockerfile --add-docker-compose` |
 | `gdbserver` | `dev --debug-port` |
 | `curl` | `dev --tunnel`, when `cloudflared` is not on `PATH` |
@@ -51,7 +51,7 @@ curl -s http://127.0.0.1:2024/runs/wait -H 'Content-Type: application/json' \
 
 It returns `{"changeme":"output from call_model. Configured with None"}`.
 
-The agent templates live in [Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) under `templates/`. They need no Quantum Agent flags:
+The agent templates live in this repository under [`templates/`](https://github.com/BitterSecurity/quantum-agent/tree/main/templates). They need no Quantum Agent flags:
 
 ```sh
 quantum-agent new my-agent --template react-agent
@@ -60,7 +60,7 @@ cd my-agent
 quantum-agent dev
 ```
 
-The harness lists its templates in `templates/index.json`: `deep-agent`, `agent`, and `react-agent` at the time of writing. Run `new` on a terminal without `--template` to choose from the current list.
+The repository lists its templates in `templates/index.json`: `deep-agent`, `agent`, and `react-agent` at the time of writing. Run `new` on a terminal without `--template` to choose from the current list.
 
 ## Choose the Quantum Agent source
 
@@ -84,7 +84,7 @@ For commands other than `new`, the graph crates' `Cargo.toml` decides the source
 2. The commit recorded in the binary, when it was built from a Git checkout.
 3. The crates.io release of the CLI's own version, `quantum-agent = "=<version>"`.
 
-`new` with an agent template clones `https://github.com/BitterSecurity/quantum-agent-harness` with your `git` at its default branch, or at `--harness-rev`, which takes a commit, tag, or branch. A template that takes `quantum-agent-harness` and `quantum-agent` as crates.io versions is copied with both requirements as written, and only the package is renamed. A template that takes `quantum-agent-harness = { git = … }` gets that dependency pinned to the resolved commit and `quantum-agent` added from the Git revision that the harness itself depends on. Leave out `--quantum-agent` and `--quantum-agent-rev` here, because a source other than the template's is an error.
+`new` with an agent template clones `https://github.com/BitterSecurity/quantum-agent` with your `git` at its default branch, or at `--templates-rev`, which takes a commit, tag, or branch. A template that takes `quantum-agent-harness` and `quantum-agent` as crates.io versions is copied with both requirements as written, and only the package is renamed. A template that takes `quantum-agent-harness = { git = … }` gets that dependency pinned to the resolved commit and `quantum-agent` added from the same Git revision, because the harness and the engine are packages of one repository. Leave out `--quantum-agent` and `--quantum-agent-rev` here, because a source other than the template's is an error.
 
 ## Commands
 
@@ -96,8 +96,8 @@ Creates a project in `PATH`, which must be missing or empty. Without `PATH`, `ne
 
 | Option | Effect |
 | --- | --- |
-| `--template <ID>` | `new-project-rust` (also `new-project`), or a harness template ID |
-| `--harness-rev <REV>` | Commit, tag, or branch of Quantum Agent Harness to take an agent template from |
+| `--template <ID>` | `new-project-rust` (also `new-project`), or an agent template ID |
+| `--templates-rev <REV>` | Commit, tag, or branch of the Quantum Agent repository to take an agent template from |
 
 ### `dev`
 
@@ -227,8 +227,8 @@ A graph entry is `"<crate dir>:<function>"`. The crate directory is relative to 
 | ``no graph crate depends on `quantum-agent` `` | Add that dependency, for example `quantum-agent = "=0.0.1"`, to a graph crate, or pass `--quantum-agent`. |
 | ``crate `<name>` depends on QuantumAgent from <A>, but --quantum-agent/--quantum-agent-rev (or QUANTUM_AGENT/QUANTUM_AGENT_REV) give <B>`` | Drop the option or the environment variable, or change the crate's dependency. |
 | ``template `<id>` pins QuantumAgent <source>`` | Drop `--quantum-agent` and `--quantum-agent-rev` when you use an agent template. |
-| ``it takes quantum-agent-harness from crates.io, so it must also declare `quantum-agent` `` | The template at that harness revision is incomplete. Pick another `--harness-rev`, or add the `quantum-agent = "=<version>"` that the harness release depends on to the template. |
-| `cannot fetch the templates from https://github.com/BitterSecurity/quantum-agent-harness at <rev>` | Check `git` and network access, and that `--harness-rev` names an existing commit, tag, or branch. |
+| ``it takes quantum-agent-harness from crates.io, so it must also declare `quantum-agent` `` | The template at that harness revision is incomplete. Pick another `--templates-rev`, or add the `quantum-agent = "=<version>"` that the harness release depends on to the template. |
+| `cannot fetch the templates from https://github.com/BitterSecurity/quantum-agent at <rev>` | Check `git` and network access, and that `--templates-rev` names an existing commit, tag, or branch. |
 | `The specified directory already exists and is not empty` | Pass a new or empty directory to `new`. |
 | ``has no library target (add src/lib.rs exporting `pub fn <function>()`)`` | Graph crates must be libraries. |
 | `Invalid value for '--config' / '-c': Path 'quantum-agent.json' does not exist.` | Run the command in the project directory or pass `-c`. |

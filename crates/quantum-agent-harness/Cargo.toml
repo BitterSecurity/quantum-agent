@@ -1,0 +1,27 @@
+[package]
+name = "quantum-agent-harness"
+# The harness keeps its published version until a lockstep release PR unifies the workspace.
+version = "0.0.3"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Rust agent library with opt-in tools and middleware on Quantum Agent"
+
+[dependencies]
+quantum-agent = { workspace = true }
+quantum-agent-llm = { workspace = true, features = ["openai"] }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+base64 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "sync"] }
+uuid = { workspace = true, features = ["v4"] }
+nix = { version = "0.32", features = ["signal", "process"] }
+regex = "1"
+serde_yaml = "0.9"
+quantum-agent-sdk = { workspace = true }
+futures-util = "0.3"
+sha2 = "0.11"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

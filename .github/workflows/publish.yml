@@ -1,4 +1,4 @@
-name: Publish Agent crate to crates.io
+name: Publish crates to crates.io
 
 on:
   workflow_dispatch:
@@ -25,6 +25,7 @@ on:
           - quantum-agent
           - quantum-agent-llm
           - quantum-agent-api
+          - quantum-agent-harness
           - quantum-agent-cli
       publish:
         description: Upload after the dry run

@@ -6,7 +6,7 @@ equivalence. The examples in this repository show the Rust APIs in runnable code
 
 The core exports commonly used types through `quantum_agent::prelude::*`. The `quantum-agent-llm` crate exports `ToolNode`, `tools_condition`, and `ValidationNode` at its root. It also provides `tool::{tool_fn, ToolOutput, ToolRef, ToolRuntime}`, `chat_model::{ChatModel, ChatModelRef, ModelRequest}`, message helpers, and `fake_chat_models::GenericFakeChatModel`.
 
-[Quantum Agent Harness](https://github.com/BitterSecurity/quantum-agent-harness) provides `create_quantum_agent`. Build a graph directly with the runtime when you need control over its nodes and edges.
+[`quantum-agent-harness`](../crates/quantum-agent-harness) provides `create_quantum_agent`. Build a graph directly with the runtime when you need control over its nodes and edges.
 
 | LangGraph Python | QuantumAgent Rust |
 |---|---|
@@ -37,5 +37,5 @@ The core exports commonly used types through `quantum_agent::prelude::*`. The `q
 | `ToolRuntime`, `InjectedState` | The second argument of a tool closure is `ToolRuntime`, with `state`, `tool_call_id`, and `ctx`. |
 | A tool returns `Command(update={…})` | `ToolOutput::Command(Command::from_update(json!({…})))`. Include the call's `ToolMessage` in `messages`. |
 | `ToolNode(tools)`, `tools_condition` | `ToolNode::new(tools).node()`, `tools_condition("messages")`. |
-| `create_react_agent(model, tools, prompt=…)` | Use Harness `create_quantum_agent`, or construct model and tool nodes as shown in `examples/src/bin/quickstart.rs`. |
+| `create_react_agent(model, tools, prompt=…)` | Use Harness `create_quantum_agent`, or construct model and tool nodes as shown in `examples/graph/src/bin/quickstart.rs`. |
 | `init_chat_model("openai:<model>")` | `init_model::init_chat_model("openai:<model>", None)?` with the `openai` feature. |

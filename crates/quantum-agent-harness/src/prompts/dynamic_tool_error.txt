@@ -1,0 +1,10 @@
+
+Middleware offered tools that the agent cannot execute.
+
+Unknown tools: {unknown_tool_names}
+Registered tools: {available_tool_names}
+
+The tools in a model request must also be registered for execution. Add each
+ToolRef to AgentOpts::tools before calling create_quantum_agent, or return it
+from Middleware::tools. For tools created during a run, implement
+Middleware::tool_wrapper to handle their calls.

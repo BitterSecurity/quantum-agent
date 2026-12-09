@@ -1,4 +1,5 @@
-"""Check that a pull request changes the crate version only for a chosen release."""
+#!/usr/bin/env python3
+"""Require version changes to come from an explicitly named release branch."""
 
 import argparse
 import re
@@ -10,40 +11,67 @@ from pathlib import Path
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
-def version_parts(value: str) -> tuple[int, int, int]:
-    match = VERSION.fullmatch(value)
+def workspace_version(manifest: str) -> str:
+    return tomllib.loads(manifest)["workspace"]["package"]["version"]
+
+
+def internal_dependency_errors(manifest: str) -> list[str]:
+    """Every path dependency in [workspace.dependencies] must pin the workspace version."""
+    data = tomllib.loads(manifest)
+    version = data["workspace"]["package"]["version"]
+    errors = []
+    for name, spec in data["workspace"].get("dependencies", {}).items():
+        if isinstance(spec, dict) and "path" in spec and spec.get("version") != f"={version}":
+            errors.append(f"{name} must require version ={version}, found {spec.get('version')!r}")
+    return errors
+
+
+def version_parts(version: str) -> tuple[int, int, int]:
+    match = VERSION.fullmatch(version)
     if match is None:
-        raise ValueError(f"expected a stable X.Y.Z version, got {value!r}")
+        raise ValueError(f"expected a stable X.Y.Z version, got {version!r}")
     return tuple(map(int, match.groups()))
 
 
-def check(base_version: str, current_version: str, branch: str) -> None:
-    if branch.startswith("release/"):
-        expected = f"release/v{current_version}"
-        if branch != expected:
-            raise ValueError(f"release branch must be named {expected}")
-        if version_parts(current_version) <= version_parts(base_version):
-            raise ValueError("release branch must increase the workspace version")
-    elif current_version != base_version:
-        raise ValueError("workspace version changes require a release/v<version> branch")
+def validate(base_version: str, version: str, branch: str) -> None:
+    if version == base_version:
+        if branch.startswith("release/"):
+            raise ValueError(f"{branch} must change the workspace version from {base_version}")
+        return
 
-
-def version(manifest: bytes) -> str:
-    return tomllib.loads(manifest.decode())["workspace"]["package"]["version"]
+    expected_branch = f"release/v{version}"
+    if branch != expected_branch:
+        raise ValueError(
+            f"version changed from {base_version} to {version}; use {expected_branch}"
+        )
+    if version_parts(version) <= version_parts(base_version):
+        raise ValueError(f"release version {version} must exceed {base_version}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--base-ref", required=True)
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--branch", required=True)
+    parser.add_argument("--base-ref", default="FETCH_HEAD")
     args = parser.parse_args()
-    base = subprocess.check_output(["git", "show", f"{args.base_ref}:Cargo.toml"])
-    current = Path("Cargo.toml").read_bytes()
-    try:
-        check(version(base), version(current), args.branch)
-    except ValueError as error:
-        parser.exit(1, f"release policy: {error}\n")
+    base_manifest = subprocess.run(
+        ["git", "show", f"{args.base_ref}:Cargo.toml"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    base_version = workspace_version(base_manifest)
+    manifest = Path("Cargo.toml").read_text()
+    version = workspace_version(manifest)
+    validate(base_version, version, args.branch)
+    errors = internal_dependency_errors(manifest)
+    if errors:
+        raise ValueError("; ".join(errors))
+    action = "keeps" if version == base_version else "selects"
+    print(f"release policy: {args.branch} {action} {version}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"release policy: {error}") from error

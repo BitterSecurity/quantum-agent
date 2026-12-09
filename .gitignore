@@ -1,1 +1,6 @@
 /target/
+**/target/
+.venv/
+.venv-*/
+__pycache__/
+*.pyc

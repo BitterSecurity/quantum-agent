@@ -2,13 +2,15 @@
 
 Quantum Agent uses one version for its published workspace crates. GitHub tags use `v<version>`. The first crates.io version is `0.0.1`. A published crate version cannot be replaced.
 
+`quantum-agent-harness` moved into this workspace at its published version `0.0.3` and keeps an explicit `version` in its manifest until a release PR moves every crate to one workspace version. Until then, its dependencies on the other crates stay at the workspace version, and a release of the harness alone uses the harness version as `<VERSION>`.
+
 Start a release only after the maintainer chooses a version and authorizes publication. Merging into `main` or pushing a tag does not upload crates to crates.io.
 
 ## Prepare a release
 
 1. Fetch the latest `main` and create a temporary `release/v<VERSION>` branch for the chosen version. Review `CHANGELOG.md`, `NOTICE`, `PROVENANCE.md`, and the license files. Check that each package includes the files its license requires. The `quantum-agent-api` crate includes Apache-2.0 and Elastic-2.0 material.
-2. Set the new version in `[workspace.package]` in `Cargo.toml`. Update every exact `quantum-agent` and `quantum-agent-*` dependency version in the workspace manifests to the same version. Run `cargo update --workspace` and commit `Cargo.lock`.
-3. Run the local release gates. `--services` starts disposable PostgreSQL and Redis containers for tests. This command requires Docker, `jq`, and `cargo-hack`.
+2. Set the new version in `[workspace.package]` in `Cargo.toml`. Update every exact `quantum-agent` and `quantum-agent-*` dependency version in `[workspace.dependencies]` to the same version. `tools/release_policy.py` rejects a path dependency there that does not require the workspace version. Run `cargo update --workspace` and commit `Cargo.lock`.
+3. Run the local release gates. `--services` starts disposable PostgreSQL and Redis containers for tests. This command requires Docker, `jq`, `cargo-hack`, and `cargo-deny`.
 
    ```sh
    bash tools/check.sh --services
@@ -26,19 +28,22 @@ Publish from the tagged commit only after the maintainer authorizes the upload. 
 3. `quantum-agent-checkpoint-sqlite` and `quantum-agent-checkpoint-postgres`.
 4. `quantum-agent`.
 5. `quantum-agent-llm` and `quantum-agent-api`.
-6. `quantum-agent-cli`.
+6. `quantum-agent-harness`.
+7. `quantum-agent-cli`.
+
+The order follows the layers in `tools/layers.toml`: a crate is published after every crate it depends on.
 
 For each name, run `cargo publish --dry-run -p <crate> --locked`, then `cargo publish -p <crate> --locked` with a crates.io credential that has publish permission. Do not put a registry token in the repository or a PR. Crate uploads are permanent. If one upload fails, resolve the failure before continuing; do not move the tag to a different commit.
 
-Quantum Agent Harness depends on the published `quantum-agent`, `quantum-agent-llm`, and `quantum-agent-sdk` versions. Publish Harness after those packages are available and its own release checks pass.
+Before publishing `quantum-agent-harness`, inspect the normalized `Cargo.toml` in its `.crate` (`cargo package --list -p quantum-agent-harness`): it must use registry dependencies. CI runs `cargo package --locked -p quantum-agent-harness`, which builds the harness against the registry versions of its dependencies. That passes while the workspace dependency version is on crates.io. In a release that raises the workspace version, the step fails until the dependencies are published; run it after those uploads and remove it from CI in that release PR.
 
 ### Publish from GitHub Actions
 
-Store a crates.io token with publish access to the Agent crates in the
+Store a crates.io token with publish access to the published crates in the
 `CARGO_REGISTRY_TOKEN` secret for the `crates-io` environment.
 The environment accepts only `main` and requires maintainer approval.
 
-For each crate in the order above, run **Publish Agent crate to crates.io**
+For each crate in the order above, run **Publish crates to crates.io**
 on `main`. Enter the chosen version, the full SHA of its release tag, and the
 crate name. Enable **Upload after the dry run** to publish.
 The workflow verifies the tag, SHA, and package version before the dry run.

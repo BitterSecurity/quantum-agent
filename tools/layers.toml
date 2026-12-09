@@ -1,0 +1,18 @@
+# Layer of every package under crates/. tools/layers.py enforces:
+#   - a normal or build dependency (optional included) on another workspace package must
+#     point to a strictly lower layer; dev dependencies are exempt
+#   - a published package cannot depend on a publish = false package
+#   - every package under crates/ is listed here, and its folder name equals its package name
+# Publish in layer order (docs/RELEASING.md).
+[layers]
+quantum-agent-derive = 0
+quantum-agent-checkpoint = 0
+quantum-agent-sdk = 0
+quantum-agent-checkpoint-sqlite = 1
+quantum-agent-checkpoint-postgres = 1
+quantum-agent-checkpoint-conformance = 1
+quantum-agent = 2
+quantum-agent-llm = 3
+quantum-agent-api = 3
+quantum-agent-harness = 4
+quantum-agent-cli = 5

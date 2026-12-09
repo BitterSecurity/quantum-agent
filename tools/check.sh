@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 usage() {
   echo "usage: tools/check.sh [--services] [--only step,step]"
-  echo "steps: fmt build test clippy doc features boundaries examples"
+  echo "steps: fmt build test clippy doc features layers naming templates examples deny release audit"
   echo "--services starts disposable Postgres and Redis containers; otherwise set LG_PG_URI, LG_STORE_PG_URI, LG_PG_SHALLOW_URI, LG_REDIS_URI"
 }
 
@@ -56,12 +56,7 @@ fi
 
 if want fmt; then
   step fmt
-  budget=$(cat tools/fmt-lines.max)
-  out=$(cargo fmt --all --check 2>&1) || true
-  if grep -q '^error' <<<"$out"; then echo "$out" >&2; exit 1; fi
-  count=$(grep -cE '^[+-]' <<<"$out" || true)
-  echo "rustfmt changed lines: $count (budget $budget)"
-  [ "$count" -le "$budget" ] || { echo "rustfmt changed lines rose above tools/fmt-lines.max" >&2; exit 1; }
+  python3 tools/budgets.py fmt
 fi
 
 if want build; then
@@ -79,13 +74,7 @@ fi
 
 if want clippy; then
   step clippy
-  budget=$(cat tools/clippy-warnings.max)
-  messages=$(cargo clippy --workspace --all-targets --all-features --locked --message-format=json)
-  count=$(jq -c 'select(.reason == "compiler-message" and .message.level == "warning" and .message.code != null)
-      | [.package_id, .message.code.code, (.message.spans[] | select(.is_primary) | .file_name, .line_start, .column_start)]' <<<"$messages" \
-    | sort -u | wc -l)
-  echo "clippy warnings: $count (budget $budget)"
-  [ "$count" -le "$budget" ] || { echo "clippy warnings rose above tools/clippy-warnings.max" >&2; exit 1; }
+  python3 tools/budgets.py clippy
 fi
 
 if want doc; then
@@ -99,35 +88,90 @@ if want features; then
   cargo hack check --workspace --each-feature --locked
 fi
 
-if want examples; then
-  step examples
-  cargo run --locked --quiet -p quantum-agent-examples --bin quickstart | diff -u examples/expected/quickstart.txt -
-fi
-
-if want boundaries; then
-  step boundaries
+if want layers; then
+  step layers
   bad=0
-  while read -r pkg forbidden; do
-    [ -n "$pkg" ] || continue
-    grep -qx "${pkg%:}" <<<"$members" || continue
-    closure=$(cargo tree -p "${pkg%:}" -e normal --all-features --prefix none --format '{p}' | awk '{print $1}' | sort -u)
+  python3 tools/layers.py || bad=1
+  while read -r head forbidden; do
+    case "$head" in ''|'#'*) continue ;; esac
+    head=${head%:}
+    pkg=${head%@*}
+    kinds=normal
+    [ "$pkg" = "$head" ] || kinds=${head#*@}
+    grep -qx "$pkg" <<<"$members" || continue
+    closure=$(cargo tree -p "$pkg" -e "$kinds" --all-features --prefix none --format '{p}' | awk '{print $1}' | sort -u)
     for f in $forbidden; do
-      if grep -qx "$f" <<<"$closure"; then echo "${pkg%:} depends on $f" >&2; bad=1; fi
+      if grep -qx "$f" <<<"$closure"; then echo "$pkg depends on $f" >&2; bad=1; fi
     done
   done < tools/boundaries.txt
-  py=$(find . \( -path './apps/*/python' -o -path './apps/*/tasks/fixture' \
+  outside=$(cargo metadata --format-version 1 --all-features | jq -r --arg root "$PWD/" '.packages[] | select(.source == null) | .manifest_path | select(startswith($root) | not)')
+  if [ -n "$outside" ]; then echo "path dependencies outside the repository:" >&2; echo "$outside" >&2; bad=1; fi
+  py=$(find . \( -path ./examples/fs-agent/python -o -path ./examples/fs-agent/tasks \
     -o -path ./tools/public-audit.py -o -path ./tools/release_policy.py -o -path ./tools/test_release_policy.py \
+    -o -path ./tools/layers.py -o -path ./tools/budgets.py \
     -o -path ./benchmarks/archived-comparison/render.py -o -path ./benchmarks/paired/compare.py \
     -o -path ./benchmarks/paired/langgraph_counter.py -o -path ./benchmarks/paired/requirements.txt \
     -o -path ./benchmarks/server-load \
-    -o -path ./target -o -name '.venv*' -o -name .git \) -prune -o \
+    -o -path ./target -o -name '.venv*' -o -name __pycache__ -o -name .git \) -prune -o \
     \( -name '*.py' -o -name 'requirements*.txt' -o -name pyproject.toml \) -print)
-  if [ -n "$py" ]; then echo "Python outside the permitted tools, benchmarks, and app fixtures:" >&2; echo "$py" >&2; bad=1; fi
-  refs=$(grep -rnIE --exclude='*.md' --exclude=bundle.txt --exclude-dir=target --exclude-dir=.git --exclude-dir='.venv*' \
-    '(\.\./|projects/)(langgraph|deepagents)-rs\b|upstream/[l]ibs' . || true)
+  if [ -n "$py" ]; then echo "Python outside the permitted tools, benchmarks, and fs-agent fixtures:" >&2; echo "$py" >&2; bad=1; fi
+  refs=$(grep -rnIE --exclude='*.md' --exclude=bundle.txt --exclude=check.sh --exclude-dir=target --exclude-dir=.git --exclude-dir='.venv*' \
+    '(\.\./|projects/)(langgraph|deepagents)-rs\b|upstream/[l]ibs|path = "/' . || true)
   if [ -n "$refs" ]; then echo "paths into other repositories:" >&2; echo "$refs" >&2; bad=1; fi
   [ "$bad" = 0 ] || exit 1
-  echo "boundaries: OK"
+  echo "layers: OK"
+fi
+
+if want naming; then
+  step naming
+  # The harness, its examples, and the templates use Quantum Agent names; the graph runtime
+  # legitimately mirrors LangGraph terms (docs/harness/NAMING.md).
+  bad=$(grep -rnIP --include='*.rs' '(?i)deep[ _-]?agents?|langgraph' crates/quantum-agent-harness examples/harness examples/fs-agent templates \
+    | grep -vP '^[^:]+:\d+:\s*//' | perl -ne '
+      BEGIN { open my $f, "<", "tools/naming-allow.txt" or die; my @a = map { chomp; quotemeta } <$f>; $allow = join "|", @a }
+      my ($at, $code) = /^([^:]+:\d+:)(.*)$/; $code =~ s/(?<!\w)(?:$allow)(?!\w)//g;
+      print if $code =~ /(?i)deep[ _-]?agents?|langgraph/' || true)
+  if [ -n "$bad" ]; then echo "deepagents or LangGraph names in code (docs/harness/NAMING.md):" >&2; echo "$bad" >&2; exit 1; fi
+  echo "naming: OK"
+fi
+
+if want templates; then
+  step templates
+  ids=$(jq -r '.[].id' templates/index.json)
+  dirs=$(cd templates && ls -d */ | tr -d /)
+  [ "$(sort <<<"$ids")" = "$(sort <<<"$dirs")" ] || { echo "templates/index.json ids differ from the templates/ directories" >&2; exit 1; }
+  rustfmt --edition 2024 --check templates/*/src/*.rs
+  for id in $ids; do
+    jq -e '.graphs.agent == ".:build_graph" and .env == ".env"' "templates/$id/quantum-agent.json" >/dev/null ||
+      { echo "Template $id must configure the agent graph and .env" >&2; exit 1; }
+    tools/template-check.sh "templates/$id"
+    tools/template-check.sh "templates/$id" clippy --all-targets -- -D warnings
+  done
+fi
+
+if want examples; then
+  step examples
+  cargo run --locked --quiet -p quantum-agent-examples --bin quickstart | diff -u examples/graph/expected/quickstart.txt -
+  for name in notes mini_deep; do
+    cargo run --locked --quiet -p quantum-agent-harness-examples --bin "$name" | diff -u "examples/harness/expected/$name.txt" -
+  done
+  echo "examples: OK"
+fi
+
+if want deny; then
+  step deny
+  command -v cargo-deny >/dev/null || { echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; }
+  cargo deny --locked check
+fi
+
+if want release; then
+  step release
+  python3 -m unittest discover -s tools -p 'test_release_policy.py'
+fi
+
+if want audit; then
+  step audit
+  python3 tools/public-audit.py
 fi
 
 echo "check: OK"

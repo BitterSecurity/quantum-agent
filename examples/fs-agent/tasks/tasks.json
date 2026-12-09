@@ -1,0 +1,53 @@
+{
+  "fixture": {
+    "dir": "fixture",
+    "source": "https://github.com/theskumar/python-dotenv",
+    "tag": "v1.1.1",
+    "commit": "16e660d384b942b11879b44500afbbe021650448",
+    "license": "BSD-3-Clause (fixture/LICENSE)",
+    "excluded": [".git", ".github", ".gitignore"]
+  },
+  "system_prompt": "You answer questions about the source repository in your filesystem. The filesystem is read-only: you can list, read and search files, but not change them. Look at the files before you answer and do not guess. Answer briefly and name the files (and line numbers where they help) that support your answer.",
+  "tasks": [
+    {
+      "id": "find-def",
+      "question": "Which file defines the function find_dotenv, and on which line does its definition start?",
+      "expect": ["main\\.py", "\\b276\\b"]
+    },
+    {
+      "id": "version",
+      "question": "What version does this package declare for itself?",
+      "expect": ["\\b1\\.1\\.1\\b"]
+    },
+    {
+      "id": "cli-commands",
+      "question": "Which subcommands does the dotenv command-line tool provide?",
+      "expect": ["\\blist\\b", "\\bset\\b", "\\bget\\b", "\\bunset\\b", "\\brun\\b"]
+    },
+    {
+      "id": "count-tests",
+      "question": "How many test functions (functions whose names start with test) are defined in tests/test_main.py?",
+      "expect": ["\\b29\\b"]
+    },
+    {
+      "id": "override",
+      "question": "By default, does load_dotenv replace environment variables that are already set? Which parameter changes that?",
+      "expect": ["override"]
+    },
+    {
+      "id": "summarize-variables",
+      "question": "Summarize what src/dotenv/variables.py does in two or three sentences, naming its classes.",
+      "expect": ["\\bLiteral\\b", "\\bVariable\\b"]
+    },
+    {
+      "id": "exports",
+      "question": "Which names does the package export at the top level (its __all__), and in which module is each one defined?",
+      "expect": ["get_cli_string", "load_dotenv", "dotenv_values", "get_key", "set_key", "unset_key", "find_dotenv", "load_ipython_extension", "main\\.py"]
+    },
+    {
+      "id": "parse-path",
+      "question": "Which function in src/dotenv/parser.py does the DotEnv class use to parse a .env stream, and what type does that function yield?",
+      "expect": ["parse_stream", "\\bBinding\\b"]
+    }
+  ]
+}

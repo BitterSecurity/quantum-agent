@@ -9,9 +9,9 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
-quantum-agent-checkpoint = { path = "../quantum-agent-checkpoint", version = "=0.0.1" }
-quantum-agent-derive = { path = "../quantum-agent-derive", version = "=0.0.1" }
-quantum-agent-sdk = { path = "../quantum-agent-sdk", version = "=0.0.1", optional = true }
+quantum-agent-checkpoint = { workspace = true }
+quantum-agent-derive = { workspace = true }
+quantum-agent-sdk = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 indexmap = { workspace = true, features = ["serde"] }
@@ -29,8 +29,8 @@ libc = "0.2"
 tokio = { workspace = true, features = ["test-util"] }
 tokio-postgres = "0.7"
 rusqlite = { version = "0.37", features = ["bundled"] }
-quantum-agent-checkpoint-sqlite = { path = "../quantum-agent-checkpoint-sqlite", version = "=0.0.1" }
-quantum-agent-checkpoint-postgres = { path = "../quantum-agent-checkpoint-postgres", version = "=0.0.1" }
+quantum-agent-checkpoint-sqlite = { workspace = true }
+quantum-agent-checkpoint-postgres = { workspace = true }
 
 [features]
 default = []

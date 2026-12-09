@@ -1,0 +1,17 @@
+[
+  {
+    "id": "deep-agent",
+    "name": "Deep Agent",
+    "description": "An agent that plans with a todo list (write_todos), keeps its work in files and hands subtasks to a sub-agent (create_quantum_agent_preset with TodoListMiddleware)."
+  },
+  {
+    "id": "agent",
+    "name": "Agent",
+    "description": "A preassembled agent with files, sub-agents, and two arithmetic tools (create_quantum_agent_preset)."
+  },
+  {
+    "id": "react-agent",
+    "name": "ReAct Agent",
+    "description": "A minimal tool-calling loop (create_quantum_agent) with two arithmetic tools."
+  }
+]

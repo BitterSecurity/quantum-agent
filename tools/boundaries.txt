@@ -1,3 +1,5 @@
+# External and cross-layer crates a package must not reach. Format: `package[@kinds]: forbidden...`
+# `kinds` are the cargo tree edge kinds to follow (default `normal`). tools/layers.toml covers the layer order.
 quantum-agent-derive: quantum-agent quantum-agent-sdk quantum-agent-checkpoint-sqlite quantum-agent-checkpoint-postgres axum pyo3 quantum-agent-llm
 quantum-agent: quantum-agent-checkpoint-sqlite quantum-agent-checkpoint-postgres axum pyo3 quantum-agent-llm
 quantum-agent-sdk: quantum-agent pyo3 quantum-agent-llm
@@ -6,3 +8,4 @@ quantum-agent-checkpoint-conformance: quantum-agent quantum-agent-derive quantum
 quantum-agent-checkpoint-sqlite: quantum-agent quantum-agent-derive quantum-agent-sdk axum hyper pyo3 quantum-agent-checkpoint-postgres quantum-agent-llm
 quantum-agent-checkpoint-postgres: quantum-agent quantum-agent-derive quantum-agent-sdk axum hyper pyo3 quantum-agent-checkpoint-sqlite quantum-agent-llm
 quantum-agent-llm: quantum-agent-sdk quantum-agent-checkpoint-sqlite quantum-agent-checkpoint-postgres axum pyo3
+quantum-agent-harness@normal,dev,build: quantum-agent-api quantum-agent-cli quantum-agent-checkpoint-postgres axum pyo3

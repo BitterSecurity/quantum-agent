@@ -9,7 +9,7 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
-quantum-agent-checkpoint = { path = "../quantum-agent-checkpoint", version = "=0.0.1" }
+quantum-agent-checkpoint = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 indexmap = { workspace = true, features = ["serde"] }
 rmp = "0.8"
@@ -19,7 +19,7 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 rusqlite = { version = "0.37", features = ["bundled", "functions"] }
 
 [dev-dependencies]
-quantum-agent-checkpoint-conformance = { path = "../quantum-agent-checkpoint-conformance", version = "=0.0.1" }
+quantum-agent-checkpoint-conformance = { workspace = true }
 # `hooks`: the saver tests count commits (`commit_hook`)
 rusqlite = { version = "0.37", features = ["bundled", "functions", "hooks"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
