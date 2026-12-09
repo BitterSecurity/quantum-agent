@@ -12,6 +12,8 @@ pub mod chat_model;
 pub mod chunks;
 pub mod derive_schema;
 pub mod fake_chat_models;
+#[cfg(feature = "gateway")]
+pub mod gateway;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod init_model;

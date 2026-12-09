@@ -10,6 +10,43 @@ use serde_json::{Map, Value};
 use super::model_ref::{Vendor, base_model_in};
 use super::wire::Wire;
 
+/// What a gateway's metadata says a model can do (LiteLLM `supports_*`). `None`: it does not
+/// say; only `Some(false)` is a statement that the model cannot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Supports {
+    /// `supports_reasoning`.
+    pub reasoning: Option<bool>,
+    /// `supports_function_calling`.
+    pub function_calling: Option<bool>,
+    /// `supports_vision`.
+    pub vision: Option<bool>,
+    /// `supports_pdf_input`.
+    pub pdf_input: Option<bool>,
+    /// `supports_prompt_caching`.
+    pub prompt_caching: Option<bool>,
+    /// `supports_response_schema`.
+    pub response_schema: Option<bool>,
+    /// `supports_tool_choice`.
+    pub tool_choice: Option<bool>,
+    /// `supports_sampling_params` (false for models that reject `temperature`, `top_p`, `top_k`).
+    pub sampling_params: Option<bool>,
+}
+
+impl Supports {
+    fn or(self, old: Supports) -> Supports {
+        Supports {
+            reasoning: self.reasoning.or(old.reasoning),
+            function_calling: self.function_calling.or(old.function_calling),
+            vision: self.vision.or(old.vision),
+            pdf_input: self.pdf_input.or(old.pdf_input),
+            prompt_caching: self.prompt_caching.or(old.prompt_caching),
+            response_schema: self.response_schema.or(old.response_schema),
+            tool_choice: self.tool_choice.or(old.tool_choice),
+            sampling_params: self.sampling_params.or(old.sampling_params),
+        }
+    }
+}
+
 /// What is known about one model.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelInfo {
@@ -22,6 +59,19 @@ pub struct ModelInfo {
     pub max_output_tokens: Option<u64>,
     /// The wires the serving side declares for this model; empty when it does not say.
     pub wires: Vec<Wire>,
+    /// Who serves it, as the gateway names it (LiteLLM `litellm_provider`: `openai`,
+    /// `anthropic`, `bedrock`, `chatgpt`, ...).
+    pub provider: Option<String>,
+    /// The kind of model (LiteLLM `mode`: `chat`, `responses`, ...).
+    pub mode: Option<String>,
+    /// The model name the gateway sends upstream (LiteLLM `litellm_params.model`, e.g.
+    /// `bedrock/anthropic.claude-sonnet-4-5`); only the name, never the rest of the params.
+    pub upstream_model: Option<String>,
+    /// What the model supports.
+    pub supports: Supports,
+    /// The OpenAI request parameters the model accepts (LiteLLM `supported_openai_params`);
+    /// `None` when the gateway does not say.
+    pub supported_params: Option<Vec<String>>,
 }
 
 impl ModelInfo {
@@ -36,8 +86,9 @@ impl ModelInfo {
 
     /// The entry a gateway's model object describes: an OpenAI-style `/models` item
     /// (`{"id", "context_window"|"context_length"|"max_input_tokens"|"max_model_len", ...}`) or a
-    /// LiteLLM `/model/info` item (`{"model_name", "model_info": {"max_input_tokens", "max_output_tokens",
-    /// "supported_endpoints"|"mode"}}`). `None` when the object names no model.
+    /// LiteLLM `/model/info` item (`{"model_name", "litellm_params": {"model"}, "model_info":
+    /// {"litellm_provider", "mode", "max_input_tokens", "max_output_tokens", "supported_endpoints",
+    /// "supports_*", "supported_openai_params"}}`). `None` when the object names no model.
     pub fn from_listing(item: &Value) -> Option<Self> {
         let info = item.get("model_info").and_then(Value::as_object);
         let name = item
@@ -80,17 +131,95 @@ impl ModelInfo {
                 wires.push(w);
             }
         }
+        let text = |m: Option<&Map<String, Value>>, k: &str| {
+            m.and_then(|m| m.get(k))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+        };
+        let flag = |k: &str| info.and_then(|i| i.get(k)).and_then(Value::as_bool);
+        let params = info
+            .and_then(|i| i.get("supported_openai_params"))
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            });
+        // the model name only: `litellm_params` also holds the provider's address and key
+        let upstream = item
+            .get("litellm_params")
+            .and_then(Value::as_object)
+            .and_then(|p| text(Some(p), "model"));
         Some(ModelInfo {
             name: name.into(),
             context_window,
             max_output_tokens,
             wires,
+            provider: text(info, "litellm_provider"),
+            mode: text(info, "mode").or_else(|| text(Some(top), "mode")),
+            upstream_model: upstream,
+            supports: Supports {
+                reasoning: flag("supports_reasoning"),
+                function_calling: flag("supports_function_calling"),
+                vision: flag("supports_vision"),
+                pdf_input: flag("supports_pdf_input"),
+                prompt_caching: flag("supports_prompt_caching"),
+                response_schema: flag("supports_response_schema"),
+                tool_choice: flag("supports_tool_choice"),
+                sampling_params: flag("supports_sampling_params"),
+            },
+            supported_params: params,
         })
     }
 
     /// The vendor, by the entry's name.
     pub fn vendor(&self) -> Option<Vendor> {
         Vendor::of_model(&self.name)
+    }
+
+    /// The model profile a chat model reports (`model.profile`, LangChain's `ModelProfile`
+    /// keys). Upstream profiles match exact model names only, so a gateway's alias would get
+    /// none; this builds one from what the gateway says, and leaves out what it does not.
+    pub fn profile(&self) -> Map<String, Value> {
+        let mut p = Map::new();
+        let mut put = |k: &str, v: Option<Value>| {
+            if let Some(v) = v {
+                p.insert(k.into(), v);
+            }
+        };
+        put("max_input_tokens", self.context_window.map(Value::from));
+        put("max_output_tokens", self.max_output_tokens.map(Value::from));
+        put(
+            "tool_calling",
+            self.supports.function_calling.map(Value::from),
+        );
+        put("image_inputs", self.supports.vision.map(Value::from));
+        put("pdf_inputs", self.supports.pdf_input.map(Value::from));
+        put("reasoning_output", self.supports.reasoning.map(Value::from));
+        put(
+            "structured_output",
+            self.supports.response_schema.map(Value::from),
+        );
+        put("tool_choice", self.supports.tool_choice.map(Value::from));
+        p
+    }
+
+    /// `other` over this entry: what it says wins, what it leaves out keeps the old value.
+    fn overlay(&mut self, other: ModelInfo) {
+        self.context_window = other.context_window.or(self.context_window);
+        self.max_output_tokens = other.max_output_tokens.or(self.max_output_tokens);
+        if !other.wires.is_empty() {
+            self.wires = other.wires;
+        }
+        self.provider = other.provider.or_else(|| self.provider.take());
+        self.mode = other.mode.or_else(|| self.mode.take());
+        self.upstream_model = other.upstream_model.or_else(|| self.upstream_model.take());
+        self.supports = other.supports.or(self.supports);
+        self.supported_params = other
+            .supported_params
+            .or_else(|| self.supported_params.take());
     }
 }
 
@@ -187,13 +316,7 @@ impl Catalog {
     /// old value, so a listing that omits a window does not erase the seed's.
     pub fn insert(&mut self, info: ModelInfo) {
         match self.by_name.get_mut(&info.name) {
-            Some(old) => {
-                old.context_window = info.context_window.or(old.context_window);
-                old.max_output_tokens = info.max_output_tokens.or(old.max_output_tokens);
-                if !info.wires.is_empty() {
-                    old.wires = info.wires;
-                }
-            }
+            Some(old) => old.overlay(info),
             None => {
                 self.by_name.insert(info.name.clone(), info);
             }
@@ -296,12 +419,44 @@ mod tests {
         );
         let litellm = ModelInfo::from_listing(&json!({
             "model_name": "gw-claude",
+            "litellm_params": {"model": "bedrock/anthropic.claude-sonnet-4-5", "api_base": "https://private.example/v1", "api_key": "k"},
             "model_info": {
+                "litellm_provider": "bedrock", "mode": "chat",
                 "max_input_tokens": 200000, "max_output_tokens": 64000,
-                "supported_endpoints": ["/v1/messages", "/v1/chat/completions"]
+                "supported_endpoints": ["/v1/messages", "/v1/chat/completions"],
+                "supports_reasoning": true, "supports_vision": false, "supports_function_calling": null,
+                "supported_openai_params": ["temperature", "tools"]
             }
         }))
         .unwrap();
+        assert_eq!(
+            (
+                litellm.provider.as_deref(),
+                litellm.mode.as_deref(),
+                litellm.upstream_model.as_deref()
+            ),
+            (
+                Some("bedrock"),
+                Some("chat"),
+                Some("bedrock/anthropic.claude-sonnet-4-5")
+            )
+        );
+        assert_eq!(
+            (
+                litellm.supports.reasoning,
+                litellm.supports.vision,
+                litellm.supports.function_calling
+            ),
+            (Some(true), Some(false), None)
+        );
+        assert_eq!(
+            litellm.supported_params.as_deref(),
+            Some(&["temperature".to_string(), "tools".to_string()][..])
+        );
+        assert_eq!(
+            Value::Object(litellm.profile()),
+            json!({"max_input_tokens": 200000, "max_output_tokens": 64000, "image_inputs": false, "reasoning_output": true})
+        );
         assert_eq!(
             (litellm.context_window, litellm.max_output_tokens),
             (Some(200_000), Some(64_000))

@@ -143,6 +143,12 @@ pub struct OpenAiConfig {
     /// The vendor whose model answers when this client speaks to a gateway: it names the
     /// `model_provider` of replies and the `ls_provider` of streamed chunks. `None`: `openai`.
     pub upstream: Option<Vendor>,
+    /// Send the API key under this header name instead of `Authorization: Bearer` (a gateway's
+    /// own key header, e.g. `x-litellm-api-key`). The key is sent in exactly one header.
+    pub credential_header: Option<String>,
+    /// Request fields never sent, removed from the body last: parameters the serving side
+    /// rejects (LiteLLM runs with `drop_params` off, so an unsupported one is a 400).
+    pub omit_params: Vec<String>,
 }
 
 impl OpenAiConfig {
@@ -193,6 +199,8 @@ impl OpenAiConfig {
             read_timeout: Duration::from_secs(600),
             max_retries: 2,
             upstream: None,
+            credential_header: None,
+            omit_params: Vec::new(),
         }
     }
 
@@ -1279,6 +1287,9 @@ impl Inner {
         for (k, v) in &self.cfg.extra_body {
             body.insert(k.clone(), v.clone());
         }
+        for k in &self.cfg.omit_params {
+            body.shift_remove(k);
+        }
         Ok(PreparedRequest { path: if responses { "/responses" } else { "/chat/completions" }, body: Value::Object(body) })
     }
 
@@ -1313,7 +1324,10 @@ impl Inner {
         let mut h: Vec<(String, String)> = vec![("accept".into(), "application/json".into()), ("content-type".into(), "application/json".into())];
         h.extend(client_headers(self.cfg.async_client).into_iter().map(|(k, v)| (k.to_string(), v)));
         if let Some(k) = &self.key {
-            h.push(("authorization".into(), format!("Bearer {k}")));
+            match &self.cfg.credential_header {
+                Some(name) => h.push((name.clone(), k.clone())),
+                None => h.push(("authorization".into(), format!("Bearer {k}"))),
+            }
         }
         if let Some(o) = &self.cfg.organization {
             set(&mut h, "OpenAI-Organization", o.clone());

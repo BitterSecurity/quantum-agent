@@ -120,6 +120,14 @@ pub struct AnthropicConfig {
     pub read_timeout: std::time::Duration,
     /// Retries after a retryable failure (`anthropic` SDK default 2).
     pub max_retries: usize,
+    /// Send the API key under this header name instead of [`Self::key_header`] (a gateway's
+    /// own key header, e.g. `x-litellm-api-key`). The key is sent in exactly one header.
+    pub credential_header: Option<String>,
+    /// Request fields never sent, removed from the body last (parameters the serving side
+    /// rejects).
+    pub omit_params: Vec<String>,
+    /// `model.profile`; `None`: the built-in one ([`ChatAnthropic::profile`]).
+    pub profile: Option<Map<String, Value>>,
 }
 
 impl AnthropicConfig {
@@ -151,6 +159,9 @@ impl AnthropicConfig {
             connect_timeout: std::time::Duration::from_secs(5),
             read_timeout: std::time::Duration::from_secs(600),
             max_retries: 2,
+            credential_header: None,
+            omit_params: Vec::new(),
+            profile: None,
         }
     }
 
@@ -378,6 +389,9 @@ impl ChatAnthropic {
     /// `model.profile`: what the model supports.
     pub fn profile(&self) -> Option<Map<String, Value>> {
         let c = &self.inner.cfg;
+        if c.profile.is_some() {
+            return c.profile.clone();
+        }
         let mut p = Map::new();
         if let Some(w) = Catalog::builtin().context_window(&c.model) {
             p.insert("max_input_tokens".into(), json!(w));
@@ -500,6 +514,9 @@ impl Inner {
         for (k, v) in &c.extra_body {
             body.insert(k.clone(), v.clone());
         }
+        for k in &c.omit_params {
+            body.remove(k);
+        }
         Ok(PreparedRequest {
             body: Value::Object(body),
         })
@@ -532,9 +549,12 @@ impl Inner {
             ("anthropic-version".into(), API_VERSION.into()),
         ];
         if let Some(k) = &self.key {
-            match c.key_header {
-                KeyHeader::XApiKey => h.push(("x-api-key".into(), k.clone())),
-                KeyHeader::Bearer => h.push(("authorization".into(), format!("Bearer {k}"))),
+            match (&c.credential_header, c.key_header) {
+                (Some(name), _) => h.push((name.clone(), k.clone())),
+                (None, KeyHeader::XApiKey) => h.push(("x-api-key".into(), k.clone())),
+                (None, KeyHeader::Bearer) => {
+                    h.push(("authorization".into(), format!("Bearer {k}")))
+                }
             }
         }
         if !c.betas.is_empty() {

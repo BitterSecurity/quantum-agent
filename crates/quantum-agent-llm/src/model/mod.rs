@@ -11,8 +11,8 @@ pub mod usage;
 pub mod wire;
 
 pub use error::{Delivery, ErrorClass, LlmError};
-pub use info::{Catalog, ModelInfo};
+pub use info::{Catalog, ModelInfo, Supports};
 pub use model_ref::{ModelRef, Vendor, base_model, claude_name};
 pub use settings::{ApiKey, KeyError, Streaming};
 pub use usage::{Cost, CostSource, Usage, UsageTotals};
-pub use wire::Wire;
+pub use wire::{Wire, WireSet};
