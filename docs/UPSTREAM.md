@@ -37,5 +37,5 @@ The core exports commonly used types through `quantum_agent::prelude::*`. The `q
 | `ToolRuntime`, `InjectedState` | The second argument of a tool closure is `ToolRuntime`, with `state`, `tool_call_id`, and `ctx`. |
 | A tool returns `Command(update={…})` | `ToolOutput::Command(Command::from_update(json!({…})))`. Include the call's `ToolMessage` in `messages`. |
 | `ToolNode(tools)`, `tools_condition` | `ToolNode::new(tools).node()`, `tools_condition("messages")`. |
-| `create_react_agent(model, tools, prompt=…)` | Use Harness `create_quantum_agent`, or construct model and tool nodes as shown in `examples/src/bin/quickstart.rs`. |
+| `create_react_agent(model, tools, prompt=…)` | Use Harness `create_quantum_agent`, or construct model and tool nodes as shown in `examples/graph/src/bin/quickstart.rs`. |
 | `init_chat_model("openai:<model>")` | `init_model::init_chat_model("openai:<model>", None)?` with the `openai` feature. |

@@ -107,7 +107,7 @@ async fn main() -> Result<(), Fail> {
 }
 ```
 
-The code above is [examples/src/bin/quickstart.rs](examples/src/bin/quickstart.rs). Run `cargo run -p quantum-agent-examples --bin quickstart`. It prints `It is sunny in Seoul.`
+The code above is [examples/graph/src/bin/quickstart.rs](examples/graph/src/bin/quickstart.rs). Run `cargo run -p quantum-agent-examples --bin quickstart`. It prints `It is sunny in Seoul.`
 
 For a real model, enable `features = ["openai"]` on `quantum-agent-llm`. Wrap `openai::ChatOpenAi::new(OpenAiConfig::new(base_url, model))?` in an `Arc` and pass it as the model. `init_model::init_chat_model("openai:<model-name>", None)` reads `OPENAI_API_KEY` and `OPENAI_BASE_URL` from the environment.
 
@@ -133,7 +133,7 @@ for (thread, line) in turns {
 }
 ```
 
-[examples/src/bin/persistence.rs](examples/src/bin/persistence.rs) shows checkpoint history and replay from an earlier checkpoint. For SQLite, use `Saver::new(SqliteSaver::from_conn_string(path)?)` with `quantum_agent_checkpoint_sqlite::SqliteSaver`.
+[examples/graph/src/bin/persistence.rs](examples/graph/src/bin/persistence.rs) shows checkpoint history and replay from an earlier checkpoint. For SQLite, use `Saver::new(SqliteSaver::from_conn_string(path)?)` with `quantum_agent_checkpoint_sqlite::SqliteSaver`.
 
 ## Human-in-the-loop
 
@@ -152,7 +152,7 @@ builder.add_node("approval", |state: Approval, ctx: NodeCtx| async move {
 })?;
 ```
 
-Read pending interrupts with `invoke_v2(…).await?.typed_interrupts()`. [examples/src/bin/interrupts.rs](examples/src/bin/interrupts.rs) shows the complete flow.
+Read pending interrupts with `invoke_v2(…).await?.typed_interrupts()`. [examples/graph/src/bin/interrupts.rs](examples/graph/src/bin/interrupts.rs) shows the complete flow.
 
 ## Stream graph output
 
@@ -171,7 +171,7 @@ let opts = RunOpts {
 };
 ```
 
-A node emits `custom` events with `ctx.write(value)`. A model invoked with `ModelRequest::with_stream(&ctx)` emits tokens through `messages`. See [examples/src/bin/streaming.rs](examples/src/bin/streaming.rs).
+A node emits `custom` events with `ctx.write(value)`. A model invoked with `ModelRequest::with_stream(&ctx)` emits tokens through `messages`. See [examples/graph/src/bin/streaming.rs](examples/graph/src/bin/streaming.rs).
 
 ## Stream to web and desktop apps with AG-UI
 
@@ -190,7 +190,7 @@ See [AG-UI integration](docs/AG-UI.md) for a JavaScript client, the event mappin
 
 ## Examples
 
-All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/expected/`.
+All examples in `examples/` run without network access. `cargo test -p quantum-agent-examples` compares their output with `examples/graph/expected/`.
 
 | Example | Demonstrates |
 | --- | --- |

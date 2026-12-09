@@ -101,7 +101,7 @@ fi
 
 if want examples; then
   step examples
-  cargo run --locked --quiet -p quantum-agent-examples --bin quickstart | diff -u examples/expected/quickstart.txt -
+  cargo run --locked --quiet -p quantum-agent-examples --bin quickstart | diff -u examples/graph/expected/quickstart.txt -
 fi
 
 if want boundaries; then

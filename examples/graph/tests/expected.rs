@@ -91,7 +91,7 @@ fn readme_code_comes_from_examples() {
         .iter()
         .map(|p| trimmed(&std::fs::read_to_string(p).expect("read the example")))
         .collect();
-    let readme = std::fs::read_to_string(root().join("../README.md")).expect("README.md");
+    let readme = std::fs::read_to_string(root().join("../../README.md")).expect("README.md");
     let blocks: Vec<&str> = readme
         .split("```rust")
         .skip(1)
@@ -110,7 +110,7 @@ fn readme_code_comes_from_examples() {
             .any(|lines| lines.windows(want.len()).any(|w| w == want.as_slice()));
         assert!(
             found,
-            "README.md block is not a run of lines in examples/src/bin:\n{block}"
+            "README.md block is not a run of lines in examples/graph/src/bin:\n{block}"
         );
     }
 }
