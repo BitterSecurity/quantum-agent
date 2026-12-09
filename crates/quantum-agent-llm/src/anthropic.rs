@@ -241,6 +241,72 @@ impl AnthropicConfig {
         self
     }
 
+    /// `ChatAnthropic(**kwargs)`-style settings from a JSON object: `temperature`, `max_tokens`,
+    /// `top_p`, `top_k`, `stop` / `stop_sequences`, `thinking`, `reasoning_effort`,
+    /// `output_config`, `cache_control`, `tool_choice`, `parallel_tool_calls`, `streaming`,
+    /// `max_retries`, `timeout`, `default_headers`, `extra_body`, `profile`.
+    pub fn apply_kwargs(mut self, kw: &Map<String, Value>) -> Result<Self, Fail> {
+        let some = |v: &Value| Some(v.clone()).filter(|v| !v.is_null());
+        for (k, v) in kw {
+            match k.as_str() {
+                "temperature" => self.temperature = v.as_f64(),
+                "max_tokens" | "max_completion_tokens" => {
+                    self.max_tokens = v.as_u64().map(|n| n as u32)
+                }
+                "top_p" => self.top_p = v.as_f64(),
+                "top_k" => self.top_k = v.as_u64().map(|n| n as u32),
+                "stop" | "stop_sequences" => {
+                    self.stop_sequences = v
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|s| s.as_str().map(String::from))
+                        .collect()
+                }
+                "thinking" => self.thinking = some(v),
+                "reasoning_effort" => self.reasoning_effort = v.as_str().map(String::from),
+                "output_config" => self.output_config = some(v),
+                "cache_control" => self.cache_control = some(v),
+                "tool_choice" => self.tool_choice = some(v),
+                "parallel_tool_calls" => self.parallel_tool_calls = v.as_bool(),
+                "streaming" => {
+                    self.streaming = if v.as_bool() == Some(true) {
+                        Streaming::Always
+                    } else {
+                        Streaming::Auto
+                    }
+                }
+                "max_retries" => self.max_retries = v.as_u64().unwrap_or(2) as usize,
+                "timeout" | "request_timeout" => {
+                    self.timeout = v.as_f64().map(std::time::Duration::from_secs_f64)
+                }
+                "default_headers" => {
+                    for (hk, hv) in v.as_object().into_iter().flatten() {
+                        self.default_headers
+                            .retain(|(n, _)| !n.eq_ignore_ascii_case(hk));
+                        self.default_headers.push((
+                            hk.clone(),
+                            hv.as_str()
+                                .map(String::from)
+                                .unwrap_or_else(|| hv.to_string()),
+                        ));
+                    }
+                }
+                "extra_body" | "model_kwargs" => self
+                    .extra_body
+                    .extend(v.as_object().cloned().unwrap_or_default()),
+                "profile" => self.profile = v.as_object().cloned(),
+                other => {
+                    return Err(fail(
+                        "ValueError",
+                        format!("unsupported ChatAnthropic setting {other:?}"),
+                    ));
+                }
+            }
+        }
+        Ok(self)
+    }
+
     /// The model has no adaptive thinking.
     fn old_model(&self) -> bool {
         let name = crate::model::claude_name(&self.model);
@@ -918,6 +984,17 @@ impl ChatModel for ChatAnthropic {
 
     fn profile(&self) -> Option<Map<String, Value>> {
         ChatAnthropic::profile(self)
+    }
+
+    fn meta(&self) -> crate::chat_model::ModelMeta {
+        let c = &self.inner.cfg;
+        crate::chat_model::ModelMeta {
+            name: Some(c.model.clone()),
+            provider: Some("anthropic".into()),
+            profile: ChatAnthropic::profile(self),
+            openai_compatible: false,
+            max_output_tokens: c.max_tokens.map(i64::from),
+        }
     }
 
     fn bind_tools(&self, tools: &[ToolSpec]) -> Result<(), Fail> {

@@ -6,12 +6,25 @@
 //! registered factory; `openai` is built in with the `openai` feature (`openai::ChatOpenAi`).
 //! A known provider without a Rust integration fails as upstream does when its package is not
 //! installed (`ImportError`).
+//!
+//! With a gateway (the `gateway` module, feature `gateway`) every model string goes to it: the
+//! environment's `QUANTUM_AGENT_GATEWAY_URL` makes the gateway the default connection, and the
+//! model's wire comes from the gateway's metadata, not from the provider. A provider named
+//! `openai` or `anthropic` restricts the wire to OpenAI-style (Chat, Responses) or Messages;
+//! `litellm` names the gateway itself (upstream builds the in-process `ChatLiteLLM`, which Rust
+//! has no equivalent of); any other provider is left to the gateway. Without a gateway, `openai`
+//! and `anthropic` connect directly.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::chat_model::ChatModelRef;
+#[cfg(feature = "gateway")]
+use super::gateway::Gateway;
+#[cfg(feature = "gateway")]
+use super::model::{Wire, WireSet};
 use quantum_agent::errors::{Fail, fail};
+use serde_json::{Map, Value};
 
 /// Builds a chat model for a model name.
 pub type ProviderFactory = Arc<dyn Fn(&str) -> Result<ChatModelRef, Fail> + Send + Sync>;
@@ -101,6 +114,12 @@ pub fn infer_model_provider(model: &str) -> Option<&'static str> {
 
 /// `_parse_model`: (model, provider).
 pub fn parse_model(model: &str, provider: Option<&str>) -> Result<(String, String), Fail> {
+    parse_model_named(model, provider).map(|(m, p, _)| (m, p))
+}
+
+/// [`parse_model`], and whether the provider was named (an argument or a `provider:` prefix)
+/// rather than inferred from the model name.
+fn parse_model_named(model: &str, provider: Option<&str>) -> Result<(String, String, bool), Fail> {
     let mut model = model.to_string();
     let mut provider = provider.filter(|p| !p.is_empty()).map(String::from);
     if provider.is_none()
@@ -110,6 +129,7 @@ pub fn parse_model(model: &str, provider: Option<&str>) -> Result<(String, Strin
         provider = Some(p.to_string());
         model = rest.to_string();
     }
+    let named = provider.is_some();
     if provider.is_none() {
         provider = infer_model_provider(&model).map(String::from);
     }
@@ -125,19 +145,109 @@ pub fn parse_model(model: &str, provider: Option<&str>) -> Result<(String, Strin
             ),
         ));
     };
-    Ok((model, p.replace('-', "_").to_lowercase()))
+    Ok((model, p.replace('-', "_").to_lowercase(), named))
+}
+
+/// The gateway the environment describes, one per connection for the life of the process so
+/// that its catalog is loaded once.
+#[cfg(feature = "gateway")]
+fn env_gateway() -> Result<Option<Gateway>, Fail> {
+    static LAST: Mutex<Option<Gateway>> = Mutex::new(None);
+    let Some(gw) = Gateway::from_env()? else {
+        return Ok(None);
+    };
+    let mut last = LAST.lock().unwrap();
+    if let Some(old) = last.as_ref().filter(|o| o.same_connection(&gw)) {
+        return Ok(Some(old.clone()));
+    }
+    *last = Some(gw.clone());
+    Ok(Some(gw))
 }
 
 /// `init_chat_model(model, model_provider=…)`.
 pub fn init_chat_model(model: &str, model_provider: Option<&str>) -> Result<ChatModelRef, Fail> {
-    let (model, provider) = parse_model(model, model_provider)?;
+    init_chat_model_with(model, model_provider, &Map::new())
+}
+
+/// `init_chat_model(model, model_provider=…, **kwargs)`: `kwargs` are the settings of the chat
+/// model that is built (`ChatOpenAI` or `ChatAnthropic` keyword arguments, by the wire). A
+/// registered provider factory takes only the model name.
+pub fn init_chat_model_with(
+    model: &str,
+    model_provider: Option<&str>,
+    kwargs: &Map<String, Value>,
+) -> Result<ChatModelRef, Fail> {
+    #[cfg(feature = "gateway")]
+    let gateway = env_gateway()?;
+    #[cfg(not(feature = "gateway"))]
+    let gateway: Option<()> = None;
+    init(model, model_provider, kwargs, gateway.as_ref())
+}
+
+/// [`init_chat_model_with`] through `gateway` instead of the one the environment names.
+#[cfg(feature = "gateway")]
+pub fn init_chat_model_via(
+    gateway: &Gateway,
+    model: &str,
+    model_provider: Option<&str>,
+    kwargs: &Map<String, Value>,
+) -> Result<ChatModelRef, Fail> {
+    init(model, model_provider, kwargs, Some(gateway))
+}
+
+#[cfg(feature = "gateway")]
+type GatewayRef<'a> = &'a Gateway;
+#[cfg(not(feature = "gateway"))]
+type GatewayRef<'a> = &'a ();
+
+fn init(
+    model: &str,
+    model_provider: Option<&str>,
+    kwargs: &Map<String, Value>,
+    gateway: Option<GatewayRef<'_>>,
+) -> Result<ChatModelRef, Fail> {
+    let parsed = parse_model_named(model, model_provider);
+    // a gateway names its models as it likes (`gw-claude`): one no provider can be inferred
+    // from is still the gateway's
+    let (model, provider, named) = match (parsed, gateway) {
+        (Ok(p), _) => p,
+        (Err(_), Some(_)) => (model.to_string(), "litellm".to_string(), false),
+        (Err(e), None) => return Err(e),
+    };
     let registered = registry().lock().unwrap().get(&provider).cloned();
     if let Some(f) = registered {
         return f(&model);
     }
+    #[cfg(feature = "gateway")]
+    if let Some(gw) = gateway {
+        // the wire comes from the gateway; a named openai or anthropic provider limits it
+        let only = match (named, provider.as_str()) {
+            (true, "openai") => WireSet::of(&[Wire::ChatCompletions, Wire::Responses]),
+            (true, "anthropic") => WireSet::of(&[Wire::AnthropicMessages]),
+            _ => None,
+        };
+        // the catalog is loaded once per gateway; a gateway that cannot be asked leaves the
+        // name rule in charge
+        let _ = gw.load_catalog_blocking();
+        return gw.chat_model_with(&model, only, kwargs);
+    }
+    #[cfg(not(feature = "gateway"))]
+    let _ = (gateway, named);
     #[cfg(feature = "openai")]
     if provider == "openai" {
-        return Ok(Arc::new(super::openai::ChatOpenAi::from_model(&model)?));
+        let cfg = super::openai::OpenAiConfig::from_env(&model).apply_kwargs(kwargs)?;
+        return Ok(Arc::new(super::openai::ChatOpenAi::new(cfg)?));
+    }
+    #[cfg(feature = "anthropic")]
+    if provider == "anthropic" {
+        let cfg = super::anthropic::AnthropicConfig::from_env(&model).apply_kwargs(kwargs)?;
+        return Ok(Arc::new(super::anthropic::ChatAnthropic::new(cfg)?));
+    }
+    if provider == "litellm" {
+        return Err(fail(
+            "ValueError",
+            "The \"litellm\" provider is the LLM gateway: set QUANTUM_AGENT_GATEWAY_URL (and a key file or variable) to name it",
+        ));
     }
     match builtin(&provider) {
         Some((pkg, cls)) => {
@@ -161,6 +271,13 @@ mod tests {
         assert_eq!(parse_model("gpt-4o", None).unwrap(), ("gpt-4o".into(), "openai".into()));
         assert_eq!(parse_model("claude-3", None).unwrap().1, "anthropic");
         assert!(parse_model("foo:bar", None).is_err());
-        assert_eq!(init_chat_model("anthropic:claude-x", None).err().unwrap().kind(), "ImportError");
+        assert_eq!(init_chat_model("cohere:command-x", None).err().unwrap().kind(), "ImportError");
+        for (m, p, named) in [
+            ("openai:gpt-4o", None, true),
+            ("gpt-4o", None, false),
+            ("x", Some("litellm"), true),
+        ] {
+            assert_eq!(parse_model_named(m, p).unwrap().2, named);
+        }
     }
 }

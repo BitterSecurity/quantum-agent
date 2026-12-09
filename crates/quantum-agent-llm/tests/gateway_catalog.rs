@@ -343,3 +343,18 @@ async fn nothing_is_gated_when_the_gateway_says_nothing() {
         (json!(0.2), json!("low"))
     );
 }
+
+#[tokio::test]
+async fn a_blocking_load_that_failed_is_not_repeated() {
+    let dead = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    };
+    let gateway = Gateway::new(&dead);
+    assert!(gateway.load_catalog_blocking().is_err());
+    let again = gateway.load_catalog_blocking().unwrap_err();
+    assert!(
+        again.to_string().contains("could not be loaded before"),
+        "{again}"
+    );
+}

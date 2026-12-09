@@ -23,5 +23,8 @@ quantum-agent-sdk = { workspace = true }
 futures-util = "0.3"
 sha2 = "0.11"
 
+[dev-dependencies]
+quantum-agent-llm = { workspace = true, features = ["gateway"] }
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }

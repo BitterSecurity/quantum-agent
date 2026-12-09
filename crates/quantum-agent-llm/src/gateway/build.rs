@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use quantum_agent::errors::Fail;
+use serde_json::{Map, Value};
 
 use super::{Family, Gateway, GatewayAuth, Route};
 use crate::anthropic::{AnthropicConfig, ChatAnthropic};
 use crate::chat_model::ChatModelRef;
-use crate::model::{CostPolicy, CostSource, Wire};
+use crate::model::{CostPolicy, CostSource, Wire, WireSet};
 use crate::openai::{ChatOpenAi, OpenAiConfig};
 
 /// Request fields the ChatGPT subscription route does not accept (LiteLLM `chatgpt/`: Responses
@@ -251,6 +252,28 @@ impl Gateway {
             Wire::ChatCompletions | Wire::Responses => {
                 Arc::new(ChatOpenAi::new(self.openai_config(route))?)
             }
+        })
+    }
+
+    /// [`Gateway::chat_model`] with `ChatOpenAI(**kwargs)` / `ChatAnthropic(**kwargs)` settings
+    /// (whichever the route's wire needs), and optionally restricted to the wires of `only`.
+    pub fn chat_model_with(
+        &self,
+        model: &str,
+        only: Option<WireSet>,
+        kwargs: &Map<String, Value>,
+    ) -> Result<ChatModelRef, Fail> {
+        let route = match only {
+            Some(set) => self.route_within(model, set)?,
+            None => self.route(model),
+        };
+        Ok(match route.wire {
+            Wire::AnthropicMessages => Arc::new(ChatAnthropic::new(
+                self.anthropic_config(&route).apply_kwargs(kwargs)?,
+            )?),
+            Wire::ChatCompletions | Wire::Responses => Arc::new(ChatOpenAi::new(
+                self.openai_config(&route).apply_kwargs(kwargs)?,
+            )?),
         })
     }
 

@@ -433,3 +433,24 @@ async fn a_responses_stream_needs_its_completed_event_and_reports_its_failures()
         ("OpenAIRateLimitError", "slow down")
     );
 }
+
+#[tokio::test]
+async fn a_stream_whose_chunks_all_name_the_model_reports_it_once() {
+    // measured on mlapi: two chunks carry a finish reason and the model
+    let parts = [
+        chunk(json!({"role": "assistant", "content": "Ok"}), Value::Null),
+        chunk(json!({}), json!("stop")),
+        chunk(json!({}), json!("stop")),
+        format!(
+            "data: {}\n\n",
+            json!({"id": "c1", "model": "served-model", "choices": [],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}})
+        ),
+        "data: [DONE]\n\n".to_string(),
+    ];
+    let srv = FakeServer::start(vec![sse_body(&parts)]);
+    let m = ChatOpenAi::new(stream_model(&srv.base)).unwrap();
+    m.invoke(hi()).await.unwrap();
+    let last = m.usage().last.unwrap();
+    assert_eq!(last.served_model.as_deref(), Some("served-model"));
+}

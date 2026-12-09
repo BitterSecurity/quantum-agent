@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 /// Where the API key comes from.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum ApiKey {
     /// A file holding the key (surrounding whitespace is trimmed).
     File(PathBuf),

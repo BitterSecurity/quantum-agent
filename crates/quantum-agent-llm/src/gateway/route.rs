@@ -8,8 +8,10 @@
 //!    Messages, `gemini-` to Chat, anything else to Responses; `session.gateway_route`);
 //! 4. the gateway's [`WireSet`]: a wire it does not serve falls back to the nearest served one.
 
+use quantum_agent::errors::{Fail, fail};
+
 use super::Gateway;
-use crate::model::{ModelInfo, Vendor, Wire};
+use crate::model::{ModelInfo, Vendor, Wire, WireSet};
 
 /// Who serves a model, as far as the wire choice cares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +172,33 @@ impl Gateway {
     /// name rule.
     pub fn route(&self, model: &str) -> Route {
         self.route_with(model, self.cached_info(model).as_ref())
+    }
+
+    /// [`Gateway::route`] among the wires of `only` that the gateway serves (`init_chat_model`
+    /// with an explicit `openai` or `anthropic` provider). An error when it serves none.
+    pub fn route_within(&self, model: &str, only: WireSet) -> Result<Route, Fail> {
+        let allowed = self.wires.intersect(only).ok_or_else(|| {
+            let names = |s: WireSet| {
+                s.wires()
+                    .iter()
+                    .map(|w| w.as_str())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            fail(
+                "ValueError",
+                format!(
+                    "the gateway serves {} but {model:?} needs one of {}",
+                    names(self.wires),
+                    names(only)
+                ),
+            )
+        })?;
+        Ok(Gateway {
+            wires: allowed,
+            ..self.clone()
+        }
+        .route(model))
     }
 
     /// The route of `model` given what the gateway says about it.

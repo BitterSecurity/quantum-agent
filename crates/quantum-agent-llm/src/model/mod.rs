@@ -12,7 +12,7 @@ pub mod settings;
 pub mod usage;
 pub mod wire;
 
-pub use error::{Delivery, ErrorClass, LlmError};
+pub use error::{Delivery, ErrorClass, LlmError, is_image_input_error};
 pub use info::{Catalog, ModelInfo, Supports};
 pub use model_ref::{ModelRef, Vendor, base_model, claude_name};
 pub use reasoning::{rejects_reasoning, strip_reasoning};

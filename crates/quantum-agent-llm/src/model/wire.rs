@@ -82,6 +82,11 @@ impl WireSet {
         self.0 & Self::bit(w) != 0
     }
 
+    /// The wires both sets serve; `None` when they share none.
+    pub fn intersect(self, other: WireSet) -> Option<WireSet> {
+        (self.0 & other.0 != 0).then_some(WireSet(self.0 & other.0))
+    }
+
     /// The served wires, Chat first.
     pub fn wires(self) -> Vec<Wire> {
         [

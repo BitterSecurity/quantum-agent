@@ -337,8 +337,31 @@ fn model_metadata(ctx: &NodeCtx) -> Value {
     m
 }
 
+/// What the harness reads off a model besides calling it (`model_name`, `_get_ls_params()`,
+/// `profile`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModelMeta {
+    /// The model name a request carries.
+    pub name: Option<String>,
+    /// The vendor LangChain tags the model's replies with (`ls_provider`, `model_provider`):
+    /// `openai`, `anthropic`, `google_genai`. Behind a gateway it is the vendor behind the alias.
+    pub provider: Option<String>,
+    /// `model.profile` (`max_input_tokens`, `structured_output`, ...).
+    pub profile: Option<Map<String, Value>>,
+    /// The model speaks an OpenAI-compatible wire (a `BaseChatOpenAI`).
+    pub openai_compatible: bool,
+    /// The configured output limit (`max_tokens`).
+    pub max_output_tokens: Option<i64>,
+}
+
 /// A chat model (`BaseChatModel`).
 pub trait ChatModel: Send + Sync {
+    /// What the harness reads off the model besides calling it; empty for a model that says
+    /// nothing.
+    fn meta(&self) -> ModelMeta {
+        ModelMeta::default()
+    }
+
     /// Generate one AI message (a dict with `type: "ai"`, `content`, `id`, `tool_calls`).
     fn invoke(&self, req: ModelRequest) -> BoxFut<Result<Value, Fail>>;
 

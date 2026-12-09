@@ -209,13 +209,18 @@ pub fn innermost(message: &str) -> String {
         .collect()
 }
 
+/// A message that may hold the provider's own: JSON inside it, or LiteLLM's exception wrapper.
+fn is_wrapped(m: &str) -> bool {
+    m.contains('{') || m.starts_with("litellm.")
+}
+
 /// What a failed reply says: the message of a JSON error body with a nested provider message
 /// unwrapped, else the text of the body; `(shown, outer)`, where `outer` is the message before
 /// unwrapping (the nested wrappers carry exception names such as `ContextWindowExceededError`).
 fn detail(body: &str, parsed: Option<&Value>) -> (String, String) {
     let found = parsed.and_then(error_message);
     match found {
-        Some(m) if m.contains('{') => (innermost(&m), m),
+        Some(m) if is_wrapped(&m) => (innermost(&m), m),
         Some(m) => (m.clone(), m),
         None if parsed.is_some() => (String::new(), String::new()),
         None => {
@@ -305,7 +310,32 @@ fn class_of_code(code: Option<&str>, message: &str) -> ErrorClass {
     }
 }
 
+/// The text of a failure says an attached image was refused (FreeHand `agent.image_input_error`):
+/// some gateways report image validation as an HTTP 200 stream with an unknown error code, so
+/// it is read from the words, not the class.
+pub fn is_image_input_error(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("input_image image_url normalization error")
+        || t.contains("invalid_image")
+        || t.contains("invalid image")
+        || (t.contains("image data")
+            && ["invalid", "valid image", "decode"]
+                .iter()
+                .any(|w| t.contains(w)))
+}
+
 impl LlmError {
+    /// The failure says an attached image was refused ([`is_image_input_error`]); the caller
+    /// that owns the conversation decides to drop its images and go on.
+    pub fn rejects_image(&self) -> bool {
+        is_image_input_error(&self.message)
+            || self.raw_body.as_deref().is_some_and(is_image_input_error)
+            || self
+                .provider_code
+                .as_deref()
+                .is_some_and(is_image_input_error)
+    }
+
     /// A failed HTTP status: `body` is the response text, `retry_after` the service's request.
     pub fn from_status(wire: Wire, status: u16, retry_after: Option<Duration>, body: &str) -> Self {
         let body = body.trim();
@@ -329,7 +359,7 @@ impl LlmError {
     /// whole body holding `error`). The class comes from its `code`/`type` and message.
     pub fn from_error_object(wire: Wire, delivered: Delivery, err: &Value) -> Self {
         let outer = error_message(err).unwrap_or_else(|| err.to_string());
-        let message = if outer.contains('{') {
+        let message = if is_wrapped(&outer) {
             innermost(&outer)
         } else {
             outer.clone()
@@ -717,6 +747,29 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapped_plain_text_message_is_unwrapped_on_every_path() {
+        let text = "litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit reached for fake\n\nLiteLLM: model group 'rl' failed with the error above. No fallback was attempted.";
+        let e = status(
+            429,
+            &json!({"error": {"message": text, "type": "throttling_error", "code": "429"}})
+                .to_string(),
+        );
+        assert_eq!(
+            e.fail_message(),
+            "Error code: 429 - Rate limit reached for fake"
+        );
+        let mid = LlmError::from_error_object(
+            Wire::ChatCompletions,
+            Delivery::MidStream,
+            &json!({"error": {"message": "litellm.APIConnectionError: APIConnectionError: OpenAIException - upstream melted", "code": "500"}}),
+        );
+        assert_eq!(
+            (mid.message.as_str(), mid.kind()),
+            ("upstream melted", "OpenAIStreamServerError")
+        );
+    }
+
+    #[test]
     fn a_budget_refusal_is_terminal_and_overload_and_server_errors_are_retryable() {
         let budget = status(
             422,
@@ -754,6 +807,25 @@ mod tests {
         // the service's own verdict decides over the class
         assert!(!status(429, "{}").with_should_retry(Some(false)).retryable());
         assert!(status(400, "{}").with_should_retry(Some(true)).retryable());
+    }
+
+    #[test]
+    fn a_refused_image_is_recognised_by_its_words_wherever_it_arrives() {
+        let e = LlmError::from_error_object(
+            Wire::Responses,
+            Delivery::In200Body,
+            &json!({"error": {"message": "input_image image_url normalization error: bad", "code": "unknown"}}),
+        );
+        assert!(e.rejects_image());
+        for t in [
+            "invalid_image_format",
+            "Invalid image",
+            "the image data could not be decoded",
+        ] {
+            assert!(is_image_input_error(t), "{t}");
+        }
+        assert!(!is_image_input_error("bad temperature") && !is_image_input_error("image data ok"));
+        assert!(!status(400, r#"{"error":{"message":"bad"}}"#).rejects_image());
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod catalog;
 mod route;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -74,6 +75,9 @@ pub struct Gateway {
     options: GatewayOptions,
     /// What the gateway reported about its models, shared by the clones of this gateway.
     catalog: Arc<Mutex<Option<catalog::Loaded>>>,
+    /// A blocking catalog load was tried: one that failed is not repeated by every
+    /// `init_chat_model`.
+    blocking_tried: Arc<AtomicBool>,
 }
 
 /// The gateway root without a trailing `/` or a `/v1`: OpenAI-style wires take `{root}/v1`,
@@ -99,6 +103,7 @@ impl Gateway {
             overrides: BTreeMap::new(),
             options: GatewayOptions::default(),
             catalog: Arc::default(),
+            blocking_tried: Arc::default(),
         }
     }
 
@@ -159,6 +164,17 @@ impl Gateway {
     pub fn options(mut self, options: GatewayOptions) -> Self {
         self.options = options;
         self
+    }
+
+    /// The same connection: the same root, key, wires, overrides and options (the catalog each
+    /// has loaded is not compared).
+    pub fn same_connection(&self, other: &Gateway) -> bool {
+        self.root == other.root
+            && self.key == other.key
+            && self.auth == other.auth
+            && self.wires == other.wires
+            && self.overrides == other.overrides
+            && self.options == other.options
     }
 
     /// The root URL, without `/v1`.

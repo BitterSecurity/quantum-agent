@@ -1491,6 +1491,9 @@ impl Inner {
         // the terminal event: `[DONE]` (Chat) or `response.completed` / `response.incomplete`
         let mut done = false;
         let mut served: Option<Served> = None;
+        // the model the stream says answered, from its first event that names one (the merged
+        // message would join the names of every chunk that carries it)
+        let mut echoed: Option<Value> = None;
         let work = async {
             let (resp, r) = self.send(&req).await?;
             retries = r;
@@ -1524,6 +1527,13 @@ impl Inner {
                 }
                 let raw: Value = serde_json::from_str(data)
                     .map_err(|e| LlmError::stream_event(wire, format!("invalid stream event: {e}"), false))?;
+                if echoed.is_none() {
+                    echoed = raw
+                        .get("model")
+                        .or_else(|| raw.pointer("/response/model"))
+                        .filter(|m| m.as_str().is_some_and(|m| !m.is_empty()))
+                        .cloned();
+                }
                 // a failure in the stream: Chat `data: {"error": ...}` (then `[DONE]`), Responses
                 // `event: error` or `response.failed`
                 let ty = raw.get("type").and_then(Value::as_str);
@@ -1625,11 +1635,7 @@ impl Inner {
             Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        let echoed = res
-            .as_ref()
-            .ok()
-            .and_then(|m| m.pointer("/response_metadata/model_name"));
-        let mut call_usage = Self::call_usage(usage.as_ref(), echoed);
+        let mut call_usage = Self::call_usage(usage.as_ref(), echoed.as_ref());
         if let Some(u) = call_usage.as_mut() {
             u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
         }
@@ -1806,6 +1812,17 @@ impl ChatModel for ChatOpenAi {
 
     fn profile(&self) -> Option<Map<String, Value>> {
         ChatOpenAi::profile(self)
+    }
+
+    fn meta(&self) -> super::chat_model::ModelMeta {
+        let c = &self.inner.cfg;
+        super::chat_model::ModelMeta {
+            name: Some(c.model.clone()),
+            provider: Some(c.provider_tag().into()),
+            profile: ChatOpenAi::profile(self),
+            openai_compatible: true,
+            max_output_tokens: c.max_tokens.map(i64::from),
+        }
     }
 
     fn bind_tools(&self, tools: &[ToolSpec]) -> Result<(), Fail> {

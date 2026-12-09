@@ -189,6 +189,15 @@ impl Gateway {
                 info_unavailable: None,
             });
         }
+        if self
+            .blocking_tried
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(fail(
+                "RuntimeError",
+                "the catalog could not be loaded before; the name rule routes",
+            ));
+        }
         let gw = self.clone();
         std::thread::scope(|s| {
             s.spawn(move || {
