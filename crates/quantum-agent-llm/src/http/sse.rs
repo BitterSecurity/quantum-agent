@@ -5,6 +5,13 @@
 //! drops the padding, and hands a body that starts with `{` or `[` over as one event whose data is
 //! the whole body, so the caller sees it instead of an empty stream.
 
+/// Events that carry no reply: `event: ping` (the Messages stream's, and LiteLLM's keep-alive
+/// on its Messages and Responses routes) and `litellm.*` (the proxy's own notices, e.g. a
+/// fallback taking over). Comment lines (`: ping`) never reach the decoder's output.
+fn is_noise(event: Option<&str>) -> bool {
+    event.is_some_and(|e| e == "ping" || e.starts_with("litellm."))
+}
+
 /// A server-sent event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SseEvent {
@@ -39,10 +46,11 @@ impl Sse {
     fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) {
         if line.is_empty() {
             if self.data.is_some() || self.event.is_some() {
-                out.push(SseEvent {
-                    event: self.event.take(),
-                    data: self.data.take().unwrap_or_default(),
-                });
+                let event = self.event.take();
+                let data = self.data.take().unwrap_or_default();
+                if !is_noise(event.as_deref()) {
+                    out.push(SseEvent { event, data });
+                }
             }
             return;
         }
@@ -172,6 +180,16 @@ mod tests {
                 data: "{\"error\": {\"message\": \"no\"}}".into()
             }]
         );
+    }
+
+    #[test]
+    fn pings_comments_and_proxy_notices_are_not_events() {
+        let mut s = Sse::default();
+        let mut evs = s.push(b": ping - 2026-12-09\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\n");
+        evs.extend(s.push(b"event: litellm.fallback\ndata: {\"to\": \"b\"}\n\ndata: x\n\n"));
+        evs.extend(s.push(b"event: response.created\ndata: y\n\n"));
+        evs.extend(s.finish());
+        assert_eq!(data(&evs), ["x", "y"]);
     }
 
     #[test]

@@ -71,6 +71,8 @@ pub struct LlmError {
     pub message: String,
     /// How long the service asked the caller to wait.
     pub retry_after: Option<Duration>,
+    /// The service's `x-should-retry` verdict, when it sent one; it decides over the class.
+    pub should_retry: Option<bool>,
     /// The provider's error `code` or `type`.
     pub provider_code: Option<String>,
     /// The response body, cut at 16 KiB.
@@ -91,17 +93,129 @@ const OVERFLOW: [&str; 5] = [
 const RAW_BODY_LIMIT: usize = 16 * 1024;
 
 /// The message inside an error body: `{"error": {"message"}}` (OpenAI, Anthropic, most
-/// gateways), `{"error": "text"}`, `{"message"}` or `{"detail": "text"}`.
+/// gateways), `{"error": "text"}`, `{"message"}`, `{"detail": "text"}` or FastAPI's
+/// `{"detail": [{"loc": [...], "msg": "..."}]}` (a gateway's request validation), or the first
+/// of a list of those (Google).
 pub fn error_message(body: &Value) -> Option<String> {
-    let text = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(String::from);
+    let text = |v: &Value| {
+        v.as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(String::from)
+    };
+    let body = match body {
+        Value::Array(a) => a.first()?,
+        other => other,
+    };
     let e = body.get("error").filter(|e| !e.is_null()).unwrap_or(body);
     text(e)
         .or_else(|| e.get("message").and_then(text))
         .or_else(|| body.get("message").and_then(text))
         .or_else(|| body.get("detail").and_then(text))
+        .or_else(|| body.get("detail").and_then(validation_detail))
+}
+
+/// FastAPI's `detail` list: `body.messages: Field required` for each entry.
+fn validation_detail(d: &Value) -> Option<String> {
+    let parts: Vec<String> = d
+        .as_array()?
+        .iter()
+        .filter_map(|item| {
+            let msg = item
+                .get("msg")
+                .and_then(Value::as_str)
+                .or_else(|| item.as_str())?;
+            let loc: Vec<String> = item
+                .get("loc")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|p| p.as_str().map_or_else(|| p.to_string(), String::from))
+                .collect();
+            Some(if loc.is_empty() {
+                msg.to_string()
+            } else {
+                format!("{}: {msg}", loc.join("."))
+            })
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// The text of a reply that is not a JSON error object: an HTML page by its title, any other
+/// text with tags and runs of whitespace removed, cut short (FreeHand `agent.error_detail`).
+fn plain_text(body: &str) -> Option<String> {
+    let lower = body.to_ascii_lowercase();
+    if let Some(open) = lower.find("<title>")
+        && let Some(close) = lower[open..].find("</title>")
+    {
+        let title = body[open + 7..open + close].trim();
+        if !title.is_empty() {
+            return Some(title.chars().take(200).collect());
+        }
+    }
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in body.chars() {
+        match c {
+            '<' => {
+                in_tag = true;
+                out.push(' ');
+            }
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!collapsed.is_empty()).then(|| collapsed.chars().take(400).collect())
+}
+
+/// A gateway (LiteLLM) puts the provider's whole error body inside its own message:
+/// `litellm.APIError: ... {"error": {"message": "You have exceeded your monthly quota"}} ... model
+/// group failed`. The provider's message is the one that says what is wrong; the text around it
+/// stays when there is none (FreeHand `agent._innermost`; LiteLLM wraps in
+/// `litellm/exceptions.py` and `litellm/router.py`).
+pub fn innermost(message: &str) -> String {
+    if let Some(start) = message.find('{')
+        && let Some(Ok(inner)) = serde_json::Deserializer::from_str(&message[start..])
+            .into_iter::<Value>()
+            .next()
+        && matches!(inner, Value::Object(_) | Value::Array(_))
+        && let Some(deeper) = error_message(&inner)
+        && !deeper.starts_with('{')
+    {
+        return innermost(&deeper);
+    }
+    message
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(400)
+        .collect()
+}
+
+/// What a failed reply says: the message of a JSON error body with a nested provider message
+/// unwrapped, else the text of the body; `(shown, outer)`, where `outer` is the message before
+/// unwrapping (the nested wrappers carry exception names such as `ContextWindowExceededError`).
+fn detail(body: &str, parsed: Option<&Value>) -> (String, String) {
+    let found = parsed.and_then(error_message);
+    match found {
+        Some(m) if m.contains('{') => (innermost(&m), m),
+        Some(m) => (m.clone(), m),
+        None if parsed.is_some() => (String::new(), String::new()),
+        None => {
+            let t = plain_text(body).unwrap_or_default();
+            (t.clone(), t)
+        }
+    }
 }
 
 fn error_code(body: &Value) -> Option<String> {
+    let body = match body {
+        Value::Array(a) => a.first()?,
+        other => other,
+    };
     let e = body.get("error").filter(|e| e.is_object()).unwrap_or(body);
     ["code", "type"].iter().find_map(|k| match e.get(*k) {
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -110,11 +224,21 @@ fn error_code(body: &Value) -> Option<String> {
     })
 }
 
+/// A LiteLLM budget refusal: HTTP 422 with `type: budget_exceeded` (`litellm/proxy/_types.py`
+/// `ProxyErrorTypes.budget_exceeded`) or `Budget has been exceeded!` (`litellm/exceptions.py`
+/// `BudgetExceededError`, status `litellm.budget_exceeded_status_code` = 422).
+fn is_budget(code: Option<&str>, message: &str) -> bool {
+    code == Some("budget_exceeded") || message.contains("Budget has been exceeded")
+}
+
 fn class_of_status(status: u16, code: Option<&str>, message: &str) -> ErrorClass {
     let said = OVERFLOW[..4].iter().any(|s| message.contains(s))
         || code == Some("context_length_exceeded");
     if (status == 400 && said) || message.contains(OVERFLOW[4]) {
         return ErrorClass::ContextOverflow;
+    }
+    if is_budget(code, message) {
+        return ErrorClass::QuotaExhausted;
     }
     match status {
         400 => ErrorClass::InvalidRequest,
@@ -134,6 +258,9 @@ fn class_of_code(code: Option<&str>, message: &str) -> ErrorClass {
     if OVERFLOW.iter().any(|s| message.contains(s)) {
         return ErrorClass::ContextOverflow;
     }
+    if is_budget(code, message) {
+        return ErrorClass::QuotaExhausted;
+    }
     match code.unwrap_or("") {
         "context_length_exceeded" => ErrorClass::ContextOverflow,
         "rate_limit_exceeded" | "rate_limit_error" => ErrorClass::RateLimit,
@@ -142,10 +269,17 @@ fn class_of_code(code: Option<&str>, message: &str) -> ErrorClass {
         "not_found_error" | "model_not_found" => ErrorClass::ModelNotFound,
         "invalid_request_error" => ErrorClass::InvalidRequest,
         "insufficient_quota" | "quota_exceeded" => ErrorClass::QuotaExhausted,
-        "server_error" | "api_error" | "overloaded_error" | "service_unavailable" => {
-            ErrorClass::Server
-        }
-        _ => ErrorClass::Other,
+        "server_error"
+        | "api_error"
+        | "overloaded_error"
+        | "service_unavailable"
+        | "server_is_overloaded"
+        | "service_unavailable_error" => ErrorClass::Server,
+        // LiteLLM's `ProxyException.code` is the HTTP status as a string ("500", "429")
+        n => match n.parse::<u16>() {
+            Ok(status) => class_of_status(status, None, message),
+            Err(_) => ErrorClass::Other,
+        },
     }
 }
 
@@ -154,11 +288,12 @@ impl LlmError {
     pub fn from_status(wire: Wire, status: u16, retry_after: Option<Duration>, body: &str) -> Self {
         let body = body.trim();
         let parsed = serde_json::from_str::<Value>(body).ok();
-        let message = parsed.as_ref().and_then(error_message).unwrap_or_default();
+        let (message, outer) = detail(body, parsed.as_ref());
         let code = parsed.as_ref().and_then(error_code);
         LlmError {
             wire,
-            class: class_of_status(status, code.as_deref(), &message),
+            class: class_of_status(status, code.as_deref(), &outer),
+            should_retry: None,
             http_status: Some(status),
             provider_code: code,
             raw_body: (!body.is_empty()).then(|| body.chars().take(RAW_BODY_LIMIT).collect()),
@@ -171,11 +306,17 @@ impl LlmError {
     /// An error object that arrived in a 200 body or in a stream (`err` is the object, or the
     /// whole body holding `error`). The class comes from its `code`/`type` and message.
     pub fn from_error_object(wire: Wire, delivered: Delivery, err: &Value) -> Self {
-        let message = error_message(err).unwrap_or_else(|| err.to_string());
+        let outer = error_message(err).unwrap_or_else(|| err.to_string());
+        let message = if outer.contains('{') {
+            innermost(&outer)
+        } else {
+            outer.clone()
+        };
         let code = error_code(err);
         LlmError {
             wire,
-            class: class_of_code(code.as_deref(), &message),
+            class: class_of_code(code.as_deref(), &outer),
+            should_retry: None,
             http_status: None,
             raw_body: Some(err.to_string().chars().take(RAW_BODY_LIMIT).collect()),
             provider_code: code,
@@ -194,6 +335,7 @@ impl LlmError {
         LlmError {
             wire,
             class,
+            should_retry: None,
             http_status: None,
             message: message.into(),
             retry_after: None,
@@ -201,6 +343,12 @@ impl LlmError {
             raw_body: None,
             delivered,
         }
+    }
+
+    /// Record the `x-should-retry` header of the reply.
+    pub fn with_should_retry(mut self, v: Option<bool>) -> Self {
+        self.should_retry = v;
+        self
     }
 
     /// The service did not answer in time.
@@ -245,6 +393,9 @@ impl LlmError {
     /// Worth trying again: a rate limit, a server failure, a timeout, a lost connection, a cut
     /// stream, a conflict or a status 408.
     pub fn retryable(&self) -> bool {
+        if let Some(v) = self.should_retry {
+            return v;
+        }
         matches!(
             self.class,
             ErrorClass::RateLimit
@@ -280,7 +431,7 @@ impl LlmError {
                 "AnthropicAPIContextOverflowError",
             ),
             RateLimit => pick("OpenAIRateLimitError", "AnthropicRateLimitError"),
-            QuotaExhausted => "APIStatusError",
+            QuotaExhausted => pick("OpenAIQuotaExhaustedError", "AnthropicQuotaExhaustedError"),
             Conflict => "ConflictError",
             Unprocessable => "UnprocessableEntityError",
             Server if mid_stream => pick("OpenAIStreamServerError", "AnthropicStreamServerError"),
@@ -360,7 +511,7 @@ mod tests {
                 "OpenAIAPIContextOverflowError",
             ),
             (401, "{}", "OpenAIAuthenticationError"),
-            (402, "{}", "APIStatusError"),
+            (402, "{}", "OpenAIQuotaExhaustedError"),
             (403, "{}", "OpenAIPermissionDeniedError"),
             (404, "{}", "OpenAIModelNotFoundError"),
             (409, "{}", "ConflictError"),
@@ -476,5 +627,128 @@ mod tests {
             LlmError::protocol(Wire::ChatCompletions, Delivery::PreStream, "bad").kind(),
             "APIResponseValidationError"
         );
+    }
+
+    #[test]
+    fn gateway_error_shapes_all_give_a_message_and_a_code() {
+        // OpenAI: code is a string; LiteLLM puts the status there
+        let e = status(
+            429,
+            r#"{"error":{"message":"slow","type":"throttling_error","param":null,"code":"429"}}"#,
+        );
+        assert_eq!(
+            (e.message.as_str(), e.provider_code.as_deref()),
+            ("slow", Some("429"))
+        );
+        // FastAPI request validation: a list under `detail`
+        let e = status(
+            422,
+            r#"{"detail":[{"loc":["body","messages"],"msg":"Field required","type":"missing"}]}"#,
+        );
+        assert_eq!(e.message, "body.messages: Field required");
+        assert_eq!(e.kind(), "UnprocessableEntityError");
+        // plain text and an HTML page
+        assert_eq!(
+            status(502, "upstream  connect\nerror").message,
+            "upstream connect error"
+        );
+        assert_eq!(
+            status(
+                503,
+                "<html><head><title>503 Service Unavailable</title></head><body>x</body></html>"
+            )
+            .message,
+            "503 Service Unavailable"
+        );
+        assert_eq!(status(500, "<p>boom <b>now</b></p>").message, "boom now");
+        // a list of error objects (Google's shape)
+        assert_eq!(
+            status(400, r#"[{"error":{"message":"first"}}]"#).message,
+            "first"
+        );
+    }
+
+    #[test]
+    fn a_nested_provider_message_is_unwrapped_but_the_wrapper_still_classifies() {
+        let inner = r#"{\"error\": {\"message\": \"You have exceeded your monthly quota\"}}"#;
+        let body = format!(
+            r#"{{"error":{{"message":"litellm.APIError: APIError: OpenAIException - {inner} Received Model Group=gw","type":null,"param":null,"code":"500"}}}}"#
+        );
+        let e = status(500, &body);
+        assert_eq!(e.message, "You have exceeded your monthly quota");
+        assert_eq!(
+            e.fail_message(),
+            "Error code: 500 - You have exceeded your monthly quota"
+        );
+        // the wrapper's exception name still says it is a context overflow
+        let body = r#"{"error":{"message":"litellm.ContextWindowExceededError: litellm.BadRequestError: {\"error\": {\"message\": \"too many tokens\"}}","code":"400"}}"#;
+        let e = status(400, body);
+        assert_eq!(
+            (e.class, e.message.as_str()),
+            (ErrorClass::ContextOverflow, "too many tokens")
+        );
+        // text with no JSON inside stays as it is
+        assert_eq!(
+            innermost("litellm.Timeout:   took too long"),
+            "litellm.Timeout: took too long"
+        );
+    }
+
+    #[test]
+    fn a_budget_refusal_is_terminal_and_overload_and_server_errors_are_retryable() {
+        let budget = status(
+            422,
+            r#"{"error":{"message":"Budget has been exceeded! Current cost: 5.1, Max budget: 5.0","type":"budget_exceeded","param":null,"code":"422"}}"#,
+        );
+        assert_eq!(
+            (budget.class, budget.kind(), budget.retryable()),
+            (
+                ErrorClass::QuotaExhausted,
+                "OpenAIQuotaExhaustedError",
+                false
+            )
+        );
+        assert!(!status(422, r#"{"detail":[{"msg":"x"}]}"#).retryable());
+        for (code, retry) in [
+            (400, false),
+            (401, false),
+            (403, false),
+            (404, false),
+            (408, true),
+            (429, true),
+            (500, true),
+            (502, true),
+        ] {
+            assert_eq!(status(code, "{}").retryable(), retry, "{code}");
+        }
+        let overloaded = status(
+            503,
+            r#"{"error":{"message":"overloaded","type":"service_unavailable_error","param":null,"code":"server_is_overloaded"}}"#,
+        );
+        assert_eq!(
+            (overloaded.class, overloaded.retryable()),
+            (ErrorClass::Server, true)
+        );
+        // the service's own verdict decides over the class
+        assert!(!status(429, "{}").with_should_retry(Some(false)).retryable());
+        assert!(status(400, "{}").with_should_retry(Some(true)).retryable());
+    }
+
+    #[test]
+    fn a_stream_error_with_a_litellm_status_code_is_classified_by_it() {
+        let mid = |code: &str| {
+            LlmError::from_error_object(
+                Wire::ChatCompletions,
+                Delivery::MidStream,
+                &json!({"error": {"message": "litellm.MidStreamFallbackError: x", "type": null, "param": null, "code": code}}),
+            )
+        };
+        assert_eq!(
+            (mid("500").class, mid("500").kind()),
+            (ErrorClass::Server, "OpenAIStreamServerError")
+        );
+        assert_eq!(mid("429").class, ErrorClass::RateLimit);
+        assert_eq!(mid("401").class, ErrorClass::Auth);
+        assert_eq!(mid("not-a-number").class, ErrorClass::Other);
     }
 }

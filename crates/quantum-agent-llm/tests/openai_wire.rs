@@ -208,3 +208,228 @@ async fn a_stuck_server_times_out_as_a_timeout_error() {
         ("OpenAITimeoutError", "Request timed out.")
     );
 }
+
+fn sse_body(parts: &[String]) -> Reply {
+    Reply::sse(&parts.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn stream_model(base: &str) -> OpenAiConfig {
+    model(base, "m").streaming(Streaming::Always)
+}
+
+#[tokio::test]
+async fn a_chat_stream_ignores_pings_and_proxy_events_and_needs_its_done() {
+    let hello = chunk(json!({"role": "assistant", "content": "Hi"}), Value::Null);
+    let stop = chunk(json!({}), json!("stop"));
+    let noisy = vec![
+        ": ping - 2026-12-09\n\n".into(),
+        "event: ping\ndata: {}\n\n".into(),
+        "event: litellm.fallback\ndata: {\"to\": \"b\"}\n\n".into(),
+        hello.clone(),
+        stop.clone(),
+        "data: [DONE]\n\n".into(),
+    ];
+    let srv = FakeServer::start(vec![sse_body(&noisy)]);
+    let out = ChatOpenAi::new(stream_model(&srv.base))
+        .unwrap()
+        .invoke(hi())
+        .await
+        .unwrap();
+    assert_eq!(out["content"], "Hi");
+    // the same stream cut before [DONE] is an incomplete stream, not a short answer
+    let srv = FakeServer::start(vec![sse_body(&[hello, stop])]);
+    let (kind, msg) = fail_of(stream_model(&srv.base), &srv).await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("APIError", "the stream ended before [DONE]")
+    );
+}
+
+#[tokio::test]
+async fn a_chat_stream_error_then_done_fails_with_the_providers_message() {
+    let inner = r#"{\"error\": {\"message\": \"provider melted\"}}"#;
+    let err = format!(
+        r#"data: {{"error": {{"message": "litellm.MidStreamFallbackError: litellm.APIError: {inner}", "type": null, "param": null, "code": "500"}}}}"#
+    );
+    let srv = FakeServer::start(vec![sse_body(&[
+        chunk(json!({"content": "x"}), Value::Null),
+        format!("{err}\n\n"),
+        "data: [DONE]\n\n".into(),
+    ])]);
+    let (kind, msg) = fail_of(stream_model(&srv.base), &srv).await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("OpenAIStreamServerError", "provider melted")
+    );
+}
+
+#[tokio::test]
+async fn an_error_in_a_200_body_is_classified_not_parsed_as_a_reply() {
+    let srv = FakeServer::start(vec![Reply::json(
+        200,
+        r#"{"error":{"message":"quota gone","type":"insufficient_quota","code":"insufficient_quota"}}"#,
+    )]);
+    let (kind, msg) = fail_of(model(&srv.base, "m"), &srv).await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("OpenAIQuotaExhaustedError", "quota gone")
+    );
+    let srv = FakeServer::start(vec![Reply::json(
+        200,
+        r#"{"id":"resp_1","object":"response","status":"failed","error":{"code":"rate_limit_exceeded","message":"slow"},"output":[]}"#,
+    )]);
+    let (kind, _) = fail_of(model(&srv.base, "m").use_responses_api(true), &srv).await;
+    assert_eq!(kind, "OpenAIRateLimitError");
+}
+
+#[tokio::test]
+async fn a_503_overload_is_retried_and_a_budget_422_is_not() {
+    let srv = FakeServer::start(vec![
+        Reply::json(
+            503,
+            r#"{"error":{"message":"overloaded","type":"service_unavailable_error","param":null,"code":"server_is_overloaded"}}"#,
+        )
+        .header("retry-after-ms", "20"),
+        Reply::json(200, REPLY),
+    ]);
+    let out = ChatOpenAi::new(model(&srv.base, "m").max_retries(2))
+        .unwrap()
+        .invoke(hi())
+        .await
+        .unwrap();
+    assert_eq!(out["content"], "ok");
+    assert_eq!(srv.requests().len(), 2);
+    let srv = FakeServer::start(vec![Reply::json(
+        422,
+        r#"{"error":{"message":"Budget has been exceeded! Current cost: 5.1, Max budget: 5.0","type":"budget_exceeded","param":null,"code":"422"}}"#,
+    )]);
+    let (kind, msg) = fail_of(model(&srv.base, "m").max_retries(2), &srv).await;
+    assert_eq!(kind, "OpenAIQuotaExhaustedError");
+    assert!(
+        msg.starts_with("Error code: 422 - Budget has been exceeded"),
+        "{msg}"
+    );
+    assert_eq!(srv.requests().len(), 1);
+    // `x-should-retry: false` stops a 500 that would be retried
+    let srv = FakeServer::start(vec![
+        Reply::json(500, "{}").header("x-should-retry", "false"),
+    ]);
+    let (kind, _) = fail_of(model(&srv.base, "m").max_retries(2), &srv).await;
+    assert_eq!(kind, "OpenAIAPIError");
+    assert_eq!(srv.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn gateway_validation_and_plain_text_errors_keep_a_readable_message() {
+    let srv = FakeServer::start(vec![Reply::json(
+        422,
+        r#"{"detail":[{"type":"missing","loc":["body","model"],"msg":"Field required"}]}"#,
+    )]);
+    let (kind, msg) = fail_of(model(&srv.base, "m"), &srv).await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        (
+            "UnprocessableEntityError",
+            "Error code: 422 - body.model: Field required"
+        )
+    );
+    let srv = FakeServer::start(vec![Reply::json(
+        502,
+        "upstream connect error or disconnect",
+    )]);
+    let (_, msg) = fail_of(model(&srv.base, "m").max_retries(0), &srv).await;
+    assert_eq!(
+        msg,
+        "Error code: 502 - upstream connect error or disconnect"
+    );
+}
+
+fn resp_event(name: &str, data: Value) -> String {
+    format!("event: {name}\ndata: {data}\n\n")
+}
+
+fn completed(text: &str) -> Value {
+    json!({"type": "response.completed", "response": {
+        "id": "resp_1", "object": "response", "status": "completed", "model": "m",
+        "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": text, "annotations": []}]}],
+        "usage": {"input_tokens": 3, "output_tokens": 2, "total_tokens": 5}}})
+}
+
+#[tokio::test]
+async fn a_responses_stream_needs_its_completed_event_and_reports_its_failures() {
+    let created = resp_event(
+        "response.created",
+        json!({"type": "response.created", "response": {"id": "resp_1"}}),
+    );
+    let delta = resp_event(
+        "response.output_text.delta",
+        json!({"type": "response.output_text.delta", "item_id": "msg_1", "output_index": 0, "content_index": 0, "delta": "Hi"}),
+    );
+    let good = FakeServer::start(vec![sse_body(&[
+        ": ping\n\n".into(),
+        resp_event("ping", json!({"type": "ping"})),
+        created.clone(),
+        delta.clone(),
+        resp_event("response.completed", completed("Hi")),
+    ])]);
+    let out = ChatOpenAi::new(
+        model(&good.base, "m")
+            .use_responses_api(true)
+            .streaming(Streaming::Always),
+    )
+    .unwrap()
+    .invoke(hi())
+    .await
+    .unwrap();
+    assert_eq!(out["content"][0]["text"], "Hi");
+    let cut = FakeServer::start(vec![sse_body(&[created.clone(), delta.clone()])]);
+    let (kind, msg) = fail_of(
+        model(&cut.base, "m")
+            .use_responses_api(true)
+            .streaming(Streaming::Always),
+        &cut,
+    )
+    .await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("APIError", "the stream ended before response.completed")
+    );
+    let failed = FakeServer::start(vec![sse_body(&[
+        created.clone(),
+        resp_event(
+            "response.failed",
+            json!({"type": "response.failed", "response": {"id": "resp_1", "status": "failed",
+            "error": {"code": "server_error", "message": "model crashed"}}}),
+        ),
+    ])]);
+    let (kind, msg) = fail_of(
+        model(&failed.base, "m")
+            .use_responses_api(true)
+            .streaming(Streaming::Always),
+        &failed,
+    )
+    .await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("OpenAIStreamServerError", "model crashed")
+    );
+    let errored = FakeServer::start(vec![sse_body(&[
+        created,
+        resp_event(
+            "error",
+            json!({"type": "error", "code": "rate_limit_exceeded", "message": "slow down"}),
+        ),
+    ])]);
+    let (kind, msg) = fail_of(
+        model(&errored.base, "m")
+            .use_responses_api(true)
+            .streaming(Streaming::Always),
+        &errored,
+    )
+    .await;
+    assert_eq!(
+        (kind.as_str(), msg.as_str()),
+        ("OpenAIRateLimitError", "slow down")
+    );
+}

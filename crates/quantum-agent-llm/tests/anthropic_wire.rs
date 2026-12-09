@@ -348,7 +348,7 @@ async fn failures_are_classified_the_same_way_as_on_the_openai_wires() {
     let (k, msg) = fail_of(ChatAnthropic::new(cfg(&body_err.base)).unwrap()).await;
     assert_eq!(
         (k.as_str(), msg.as_str()),
-        ("APIStatusError", "upstream quota gone")
+        ("AnthropicQuotaExhaustedError", "upstream quota gone")
     );
 }
 
@@ -368,6 +368,18 @@ async fn an_error_event_or_a_cut_stream_fails_the_call_instead_of_keeping_a_part
     assert_eq!(
         (k.as_str(), msg.as_str()),
         ("AnthropicStreamServerError", "Overloaded")
+    );
+    // every event but the terminal `message_stop`: a connection cut after the stop reason
+    let mut unterminated = stream_events();
+    unterminated.pop();
+    let srv = FakeServer::start(vec![Reply::sse(
+        &unterminated.iter().map(String::as_str).collect::<Vec<_>>(),
+    )]);
+    let (k, msg) =
+        fail_of(ChatAnthropic::new(cfg(&srv.base).streaming(Streaming::Always)).unwrap()).await;
+    assert_eq!(
+        (k.as_str(), msg.as_str()),
+        ("APIError", "the stream ended before message_stop")
     );
     let mut cut = stream_events();
     cut.truncate(4);
@@ -435,4 +447,21 @@ async fn structured_output_is_the_input_of_a_forced_tool() {
     assert_eq!(v, json!({"n": 7}));
     let b = srv.requests()[0].json();
     assert_eq!(b["tool_choice"], json!({"type": "tool", "name": "Answer"}));
+}
+
+#[tokio::test]
+async fn pings_and_proxy_events_inside_a_stream_are_ignored() {
+    let mut events = stream_events();
+    events.insert(1, ": ping\n\n".into());
+    events.insert(2, ev("ping", json!({"type": "ping"})));
+    events.insert(3, ev("litellm.fallback", json!({"from": "a", "to": "b"})));
+    let srv = FakeServer::start(vec![Reply::sse(
+        &events.iter().map(String::as_str).collect::<Vec<_>>(),
+    )]);
+    let out = ChatAnthropic::new(cfg(&srv.base).streaming(Streaming::Always))
+        .unwrap()
+        .invoke(req(vec![human("hi")]))
+        .await
+        .unwrap();
+    assert_eq!(out["tool_calls"][0]["name"], "add");
 }

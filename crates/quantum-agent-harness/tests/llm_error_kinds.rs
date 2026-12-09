@@ -40,6 +40,8 @@ fn only_errors_a_retry_cannot_fix_are_not_retried() {
             (403, false),
             (404, false),
             (400, false),
+            (422, false),
+            (408, true),
             (429, true),
             (500, true),
             (529, true),
@@ -52,5 +54,34 @@ fn only_errors_a_retry_cannot_fix_are_not_retried() {
         }
         assert!(default_retry_on(&LlmError::timeout(wire).into()));
         assert!(default_retry_on(&LlmError::connection(wire, None).into()));
+    }
+}
+
+#[test]
+fn a_gateway_budget_refusal_and_a_validation_failure_are_not_retried() {
+    for wire in [
+        Wire::ChatCompletions,
+        Wire::Responses,
+        Wire::AnthropicMessages,
+    ] {
+        let budget = status(
+            wire,
+            422,
+            r#"{"error":{"message":"Budget has been exceeded! Current cost: 5.1, Max budget: 5.0","type":"budget_exceeded","param":null,"code":"422"}}"#,
+        );
+        assert!(!default_retry_on(&budget), "{wire:?} {budget:?}");
+        let invalid = status(
+            wire,
+            422,
+            r#"{"detail":[{"loc":["body"],"msg":"Field required"}]}"#,
+        );
+        assert!(!default_retry_on(&invalid), "{wire:?} {invalid:?}");
+        // a provider overload that LiteLLM answers as 503 is worth another try
+        let overloaded = status(
+            wire,
+            503,
+            r#"{"error":{"message":"overloaded","type":"service_unavailable_error","param":null,"code":"server_is_overloaded"}}"#,
+        );
+        assert!(default_retry_on(&overloaded), "{wire:?}");
     }
 }

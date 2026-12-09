@@ -88,8 +88,8 @@ pub struct StreamState {
     id: Option<String>,
     /// The usage `message_start` reported, with the output count of `message_delta` once it arrives.
     pub usage: Usage,
-    /// `message_delta` carried a stop reason.
-    stopped: bool,
+    /// `message_stop` arrived: the stream's terminal event.
+    ended: bool,
     /// The kind of each block by index.
     kinds: HashMap<u64, String>,
     /// A reply that arrived whole instead of as events (a gateway that ignores `stream`).
@@ -212,9 +212,6 @@ impl StreamState {
                 if let Some(o) = u.get("output_tokens").and_then(Value::as_u64) {
                     self.usage.output_tokens = o;
                 }
-                self.stopped = data
-                    .pointer("/delta/stop_reason")
-                    .is_some_and(|s| !s.is_null());
                 let mut c = self.chunk(run, json!(""));
                 let out = u.get("output_tokens").and_then(Value::as_i64).unwrap_or(0);
                 c["usage_metadata"] =
@@ -224,6 +221,10 @@ impl StreamState {
                     "stop_sequence": data.pointer("/delta/stop_sequence")
                 });
                 vec![c]
+            }
+            "message_stop" => {
+                self.ended = true;
+                Vec::new()
             }
             "message" if data.get("content").is_some() => {
                 self.whole = Some(data.clone());
@@ -238,11 +239,11 @@ impl StreamState {
         if let Some(raw) = &self.whole {
             return Ok(message_from_reply(raw, run));
         }
-        // a stream cut before `message_delta` carries a thinking block without its signature at best
-        let Some(mut msg) = merged.filter(|_| self.stopped) else {
+        // a stream cut before `message_stop` holds a thinking block without its signature at best
+        let Some(mut msg) = merged.filter(|_| self.ended) else {
             return Err(LlmError::interrupted(
                 WIRE,
-                "the stream ended before message_stop (no stop_reason)",
+                "the stream ended before message_stop",
             ));
         };
         finish_tool_blocks(&mut msg["content"]);
@@ -372,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stream_cut_before_its_stop_reason_is_interrupted() {
+    fn a_stream_cut_before_message_stop_is_interrupted() {
         let (_, out, _) = run(&[
             start(json!({})),
             thinking(),

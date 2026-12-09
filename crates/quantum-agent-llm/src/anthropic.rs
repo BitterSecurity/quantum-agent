@@ -560,12 +560,7 @@ impl Inner {
             Err(Failure::Transport { timeout: false }) => {
                 Err(LlmError::connection(WIRE, None).into())
             }
-            Err(Failure::Status(resp)) => {
-                let status = resp.status().as_u16();
-                let retry_after = http::retry_after_duration(resp.headers());
-                let text = resp.text().await.unwrap_or_default();
-                Err(LlmError::from_status(WIRE, status, retry_after, &text).into())
-            }
+            Err(Failure::Status(resp)) => Err(http::status_error(WIRE, resp).await.into()),
         }
     }
 

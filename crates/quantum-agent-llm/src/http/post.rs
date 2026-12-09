@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use super::retry::{retry_delay, should_retry};
+use super::retry::{retry_after_duration, retry_delay, should_retry, should_retry_header};
+use crate::model::{LlmError, Wire};
 
 /// A request that did not end in a success status.
 #[derive(Debug)]
@@ -58,4 +59,15 @@ pub async fn post_with_retry(
             Ok(resp) => return Ok((resp, attempt)),
         }
     }
+}
+
+/// The [`LlmError`] of a reply with an error status: its body classified (OpenAI, Anthropic,
+/// FastAPI and plain-text shapes, a gateway's nested provider message unwrapped), with the
+/// `retry-after` and `x-should-retry` the service sent.
+pub async fn status_error(wire: Wire, resp: reqwest::Response) -> LlmError {
+    let status = resp.status().as_u16();
+    let retry_after = retry_after_duration(resp.headers());
+    let verdict = should_retry_header(resp.headers());
+    let text = resp.text().await.unwrap_or_default();
+    LlmError::from_status(wire, status, retry_after, &text).with_should_retry(verdict)
 }

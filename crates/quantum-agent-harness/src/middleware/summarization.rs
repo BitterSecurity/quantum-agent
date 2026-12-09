@@ -1069,13 +1069,17 @@ pub fn default_retry_on(e: &Fail) -> bool {
     if matches!(e, Fail::Interrupt(_) | Fail::Parent(_)) {
         return false;
     }
-    const FINAL: [&str; 6] = [
+    // a gateway's budget refusal (`…QuotaExhaustedError`) and request validation
+    // (`UnprocessableEntityError`) fail the same way again
+    const FINAL: [&str; 8] = [
         "AuthenticationError",
         "PermissionDeniedError",
         "InvalidRequestError",
         "ModelNotFoundError",
         "ContextOverflowError",
         "RefusalError",
+        "QuotaExhaustedError",
+        "UnprocessableEntityError",
     ];
     let kind = e.kind();
     kind != "ModelError" && !FINAL.iter().any(|s| kind.ends_with(s))

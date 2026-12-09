@@ -31,7 +31,18 @@ pub fn retry_after(h: &HeaderMap) -> Option<f64> {
 
 /// [`retry_after`] as a duration: a finite, non-negative wait.
 pub fn retry_after_duration(h: &HeaderMap) -> Option<Duration> {
-    retry_after(h).filter(|s| s.is_finite() && *s >= 0.0).map(Duration::from_secs_f64)
+    retry_after(h)
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .map(Duration::from_secs_f64)
+}
+
+/// The `x-should-retry` verdict of a reply (`true` / `false`), when it carries one.
+pub fn should_retry_header(h: &HeaderMap) -> Option<bool> {
+    match h.get("x-should-retry").and_then(|v| v.to_str().ok()) {
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        _ => None,
+    }
 }
 
 /// `_should_retry`: `x-should-retry` decides when present, else 408, 409, 429 and 5xx; a
@@ -43,10 +54,8 @@ pub fn should_retry(status: StatusCode, headers: &HeaderMap) -> bool {
     {
         return false;
     }
-    match headers.get("x-should-retry").and_then(|v| v.to_str().ok()) {
-        Some("true") => return true,
-        Some("false") => return false,
-        _ => {}
+    if let Some(v) = should_retry_header(headers) {
+        return v;
     }
     let s = status.as_u16();
     matches!(s, 408 | 409 | 429) || s >= 500

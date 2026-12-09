@@ -8,6 +8,8 @@ pub mod retry;
 pub mod sse;
 
 pub use client::{BuildError, build_client, is_loopback_host};
-pub use post::{Failure, post_with_retry};
-pub use retry::{retry_after, retry_after_duration, retry_delay, should_retry};
+pub use post::{Failure, post_with_retry, status_error};
+pub use retry::{
+    retry_after, retry_after_duration, retry_delay, should_retry, should_retry_header,
+};
 pub use sse::{Sse, SseEvent};

@@ -1374,6 +1374,10 @@ impl Inner {
                 let head: String = text.chars().take(500).collect();
                 LlmError::protocol(wire, Delivery::PreStream, format!("{e}: {head}"))
             })?;
+            // a gateway reports a failure in a 200 body (FreeHand `providers.check_json_reply`)
+            if raw.get("error").is_some_and(truthy) {
+                return Err(LlmError::from_error_object(wire, Delivery::In200Body, &raw).into());
+            }
             Ok::<_, Fail>((raw, meta, retries))
         };
         let res = match self.cfg.timeout {
@@ -1420,6 +1424,8 @@ impl Inner {
         let provider = self.cfg.provider_tag();
         // a `response_format` streams through `beta.chat.completions.stream` (typed events)
         let mut beta = (!is_responses && req.body.get("response_format").is_some()).then(BetaStream::default);
+        // the terminal event: `[DONE]` (Chat) or `response.completed` / `response.incomplete`
+        let mut done = false;
         let work = async {
             let (resp, r) = self.send(&req).await?;
             retries = r;
@@ -1430,7 +1436,12 @@ impl Inner {
             let mut state = responses::StreamState::new();
             let mut on_event = |data: &str, event: Option<&str>| -> Result<bool, Fail> {
                 if data.starts_with("[DONE]") {
+                    done = true;
                     return Ok(false);
+                }
+                // Chat Completions events have no names but `error`; a named one is a proxy's notice
+                if !is_responses && event.is_some_and(|e| e != "error") {
+                    return Ok(true);
                 }
                 if !is_responses
                     && beta.is_none()
@@ -1446,15 +1457,26 @@ impl Inner {
                 }
                 let raw: Value = serde_json::from_str(data)
                     .map_err(|e| LlmError::stream_event(wire, format!("invalid stream event: {e}"), false))?;
-                if event == Some("error") || (!is_responses && raw.get("error").is_some_and(truthy)) {
-                    let e = raw.get("error").unwrap_or(&raw);
-                    let msg = e.get("message").and_then(Value::as_str).unwrap_or("An error occurred during streaming").to_string();
-                    let code = e.get("code").and_then(Value::as_str);
-                    let ty = e.get("type").and_then(Value::as_str);
-                    let server = code == Some("server_error") || ty == Some("server_error");
-                    if !is_responses || event == Some("error") && raw.get("type").is_none() {
-                        return Err(LlmError::stream_event(wire, msg, server).into());
-                    }
+                // a failure in the stream: Chat `data: {"error": ...}` (then `[DONE]`), Responses
+                // `event: error` or `response.failed`
+                let ty = raw.get("type").and_then(Value::as_str);
+                if event == Some("error")
+                    || ty == Some("error")
+                    || ty == Some("response.failed")
+                    || (!is_responses && raw.get("error").is_some_and(truthy))
+                {
+                    let err = match raw.pointer("/response/error").filter(|e| truthy(e)) {
+                        Some(e) if ty == Some("response.failed") => e.clone(),
+                        _ if ty == Some("response.failed") => {
+                            json!({"message": "The response failed."})
+                        }
+                        _ => raw.clone(),
+                    };
+                    return Err(LlmError::from_error_object(wire, Delivery::MidStream, &err).into());
+                }
+                if is_responses && matches!(ty, Some("response.completed" | "response.incomplete"))
+                {
+                    done = true;
                 }
                 if first.is_none() {
                     first = Some(started.elapsed());
@@ -1509,6 +1531,16 @@ impl Inner {
                 }
             }
             drop(on_event);
+            if !done {
+                let end = if is_responses {
+                    "response.completed"
+                } else {
+                    "[DONE]"
+                };
+                return Err(
+                    LlmError::interrupted(wire, format!("the stream ended before {end}")).into(),
+                );
+            }
             // `get_final_completion()` → `_get_generation_chunk_from_completion`
             if let Some(b) = beta.as_ref()
                 && let Some(chunk) = b.final_chunk(run, &self.cfg.model)?
@@ -1687,10 +1719,7 @@ fn wire_of(path: &str) -> Wire {
 
 /// `_make_status_error_from_response` + langchain-openai's error classes ([`LlmError`]).
 async fn status_error(wire: Wire, resp: reqwest::Response) -> Fail {
-    let status = resp.status().as_u16();
-    let retry_after = http::retry_after_duration(resp.headers());
-    let text = resp.text().await.unwrap_or_default();
-    LlmError::from_status(wire, status, retry_after, &text).into()
+    http::status_error(wire, resp).await.into()
 }
 
 /// A reply names the vendor behind its model, not the wire, in `model_provider`.
