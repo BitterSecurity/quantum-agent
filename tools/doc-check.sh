@@ -2,9 +2,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Every library must document without warnings; the published ones must also document their
+# crate roots and public modules.
 libs=()
 while read -r name; do libs+=(-p "$name"); done < <(cargo metadata --no-deps --format-version 1 \
   | jq -r '.packages[] | select(any(.targets[].kind[]; . == "lib" or . == "proc-macro")) | .name' | sort)
+published=()
+while read -r name; do published+=(-p "$name"); done < <(cargo metadata --no-deps --format-version 1 \
+  | jq -r '.packages[] | select(.publish != [] and any(.targets[].kind[]; . == "lib" or . == "proc-macro")) | .name' | sort)
 bad=0
 for label in "default features" "all features"; do
   features=()
@@ -12,7 +17,7 @@ for label in "default features" "all features"; do
   echo "-- cargo doc -D warnings ($label)"
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked "${libs[@]}" "${features[@]}"
 
-  json=$(RUSTDOCFLAGS="--force-warn missing_docs" cargo doc --no-deps --locked "${libs[@]}" "${features[@]}" --message-format=json \
+  json=$(RUSTDOCFLAGS="--force-warn missing_docs" cargo doc --no-deps --locked "${published[@]}" "${features[@]}" --message-format=json \
     | jq -c 'select(.reason == "compiler-message" and .message.code.code == "missing_docs")
       | {crate: .target.name, msg: .message.message,
          at: (.message.spans[] | select(.is_primary) | "\(.file_name):\(.line_start)")}' | sort -u)

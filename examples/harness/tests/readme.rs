@@ -2,7 +2,10 @@
 
 #[test]
 fn readme_example_is_the_quickstart_binary() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/quantum-agent-harness");
+    let root = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../crates/quantum-agent-harness"
+    );
     let readme = std::fs::read_to_string(format!("{root}/README.md")).unwrap();
     let mut block = String::new();
     let mut inside = false;

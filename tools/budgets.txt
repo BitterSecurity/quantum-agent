@@ -1,0 +1,15 @@
+# Ceilings per package: `package clippy-warnings rustfmt-changed-lines`. A package that is not listed has 0 and 0.
+# Measured by `python3 tools/budgets.py clippy --measure` and `... fmt --measure`. Lower a value when the
+# count drops; raising one needs a reason in the commit message.
+quantum-agent 14 6185
+quantum-agent-api 5 20888
+quantum-agent-checkpoint 5 1378
+quantum-agent-checkpoint-conformance 0 1319
+quantum-agent-checkpoint-postgres 11 1874
+quantum-agent-checkpoint-sqlite 2 1108
+quantum-agent-cli 0 1755
+quantum-agent-derive 0 45
+quantum-agent-examples 0 15
+quantum-agent-harness-examples 0 0
+quantum-agent-llm 7 4253
+quantum-agent-sdk 0 2743
