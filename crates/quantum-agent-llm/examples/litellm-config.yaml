@@ -1,0 +1,45 @@
+# A LiteLLM proxy (v1.113.0) with one alias per wire, for the `gateway` example.
+#
+#   docker run -d --name litellm -p 127.0.0.1:4000:4000 \
+#     --env-file litellm.env -v "$PWD/litellm-config.yaml:/app/config.yaml:ro" \
+#     ghcr.io/berriai/litellm:main-stable --config /app/config.yaml --port 4000
+#
+# litellm.env holds the secrets the config names with os.environ/ (never the file's text):
+#   LITELLM_MASTER_KEY=<the key clients send>   OPENAI_API_KEY=...   ANTHROPIC_API_KEY=...
+#
+# quantum-agent reads this proxy's /v1/models and /model/info, so each alias is routed by what
+# the proxy says about it: openai and azure to Responses, Anthropic (also on Bedrock, Vertex AI
+# and Azure AI) to Messages, everything else to Chat Completions.
+model_list:
+  # Responses: OpenAI's native API
+  - model_name: gw-gpt
+    litellm_params:
+      model: openai/gpt-6-sol
+      api_key: os.environ/OPENAI_API_KEY
+    model_info: {mode: responses}
+
+  # Messages: signed thinking blocks and prompt-cache breakpoints stay intact
+  - model_name: gw-claude
+    litellm_params:
+      model: anthropic/claude-opus-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # Chat Completions: any OpenAI-compatible provider (vLLM, an internal service, ...)
+  - model_name: gw-glm
+    litellm_params:
+      model: hosted_vllm/glm-5.3-flash
+      api_base: os.environ/INTERNAL_LLM_BASE
+      api_key: os.environ/INTERNAL_LLM_KEY
+
+  # ChatGPT subscription (log in at the proxy once, see docs.litellm.ai/docs/providers/chatgpt):
+  # Responses only, no cost reported, and a narrower request, which quantum-agent respects
+  - model_name: gw-sub
+    litellm_params:
+      model: chatgpt/gpt-6-sol
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # clients may name their own timeout and retry count per request
+  # (x-litellm-timeout, x-litellm-num-retries); fallbacks, budgets and prices live here too
+router_settings:
+  num_retries: 2

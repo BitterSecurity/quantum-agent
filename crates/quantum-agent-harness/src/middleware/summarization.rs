@@ -76,6 +76,9 @@ pub struct SummarizationMiddleware {
     pub truncate_args: Option<TruncateArgs>,
     /// The summarized model's `profile["max_input_tokens"]` (fraction thresholds).
     pub max_input_tokens: Option<i64>,
+    /// The summarized model's `ls_provider` (`openai`, `anthropic`, ...): the vendor behind it,
+    /// not the wire. A reply counts for the trigger when it carries the same `model_provider`.
+    pub provider: Option<String>,
     /// A different model writes the summaries (`summarizer=<chat model>`); `None`: the agent's model.
     pub summary_model: Option<std::sync::Arc<dyn ChatModel>>,
     /// `summarizer=<function>`: writes the summary text from the messages to summarize
@@ -176,6 +179,7 @@ impl SummarizationMiddleware {
                 truncation_text: "...(argument truncated)".into(),
             }),
             max_input_tokens: limit,
+            provider: model.provider.clone(),
             summary_model: None,
             summarizer: None,
             trim_tokens_to_summarize: None,
@@ -193,6 +197,7 @@ impl SummarizationMiddleware {
             count_overrides: default_overrides(),
             truncate_args: None,
             max_input_tokens: None,
+            provider: None,
             summary_model: None,
             summarizer: None,
             trim_tokens_to_summarize: None,
@@ -354,10 +359,12 @@ impl SummarizationMiddleware {
         self.trigger.iter().any(|clause| {
             clause.iter().all(|s| match s {
                 Size::Messages(n) => msgs.len() as i64 >= *n,
-                Size::Tokens(n) => total >= *n || reported_tokens(msgs) >= *n as f64,
-                Size::Fraction(f) => self
-                    .fraction_threshold(*f)
-                    .is_some_and(|th| total >= th || reported_tokens(msgs) >= th as f64),
+                Size::Tokens(n) => {
+                    total >= *n || reported_tokens(msgs, self.provider.as_deref()) >= *n as f64
+                }
+                Size::Fraction(f) => self.fraction_threshold(*f).is_some_and(|th| {
+                    total >= th || reported_tokens(msgs, self.provider.as_deref()) >= th as f64
+                }),
             })
         })
     }
@@ -426,8 +433,9 @@ fn default_overrides() -> Vec<(String, Value)> {
     )]
 }
 
-/// The last AI message's reported `total_tokens` (provider `openai` matches `ls_provider`).
-fn reported_tokens(msgs: &[Value]) -> f64 {
+/// The last AI message's reported `total_tokens`, when its `model_provider` is the summarized
+/// model's own `ls_provider` (`provider`; `openai` when the model does not say).
+fn reported_tokens(msgs: &[Value], provider: Option<&str>) -> f64 {
     let Some(ai) = msgs.iter().rev().find(|m| messages::is_ai(m)) else {
         return -1.0;
     };
@@ -435,10 +443,10 @@ fn reported_tokens(msgs: &[Value]) -> f64 {
         .pointer("/usage_metadata/total_tokens")
         .and_then(Value::as_i64)
         .unwrap_or(-1);
-    let provider = ai
+    let replied_by = ai
         .pointer("/response_metadata/model_provider")
         .and_then(Value::as_str);
-    if total > 0 && provider == Some("openai") {
+    if total > 0 && replied_by == Some(provider.unwrap_or("openai")) {
         total as f64
     } else {
         -1.0
@@ -525,25 +533,35 @@ fn drop_bound_reasoning(m: &Value) -> Value {
     if !messages::is_ai(m) {
         return m.clone();
     }
-    let Some(Value::Array(blocks)) = m.get("content") else {
-        return m.clone();
-    };
     let bound = bound_reasoning_types(m);
-    let kept: Vec<Value> = blocks
-        .iter()
-        .filter(|b| {
-            !b.get("type")
-                .and_then(Value::as_str)
-                .is_some_and(|t| bound.contains(&t))
-        })
-        .cloned()
-        .collect();
-    if kept.len() == blocks.len() {
-        return m.clone();
-    }
     let mut out = m.clone();
-    out["content"] = Value::Array(kept);
-    out
+    let mut changed = false;
+    if let Some(Value::Array(blocks)) = m.get("content") {
+        let kept: Vec<Value> = blocks
+            .iter()
+            .filter(|b| {
+                !b.get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| bound.contains(&t))
+            })
+            .cloned()
+            .collect();
+        if kept.len() != blocks.len() {
+            changed = true;
+            out["content"] = Value::Array(kept);
+        }
+    }
+    // Claude through Chat Completions keeps its signed thinking beside the content
+    if bound.contains(&"thinking")
+        && let Some(ak) = out
+            .get_mut("additional_kwargs")
+            .and_then(Value::as_object_mut)
+    {
+        for key in ["thinking_blocks", "reasoning_content"] {
+            changed |= ak.shift_remove(key).is_some();
+        }
+    }
+    if changed { out } else { m.clone() }
 }
 
 /// `_apply_event_to_messages`.
@@ -1062,28 +1080,27 @@ fn check_summary(v: Value) -> Result<String, Fail> {
     }
 }
 
-/// `default_retry_on`: every error but a `ModelError` not marked retryable.
+/// `default_retry_on`: every error but a `ModelError` not marked retryable. The provider
+/// error kinds of `quantum_agent_llm::model::LlmError` (`OpenAI…`, `Anthropic…`) are matched by
+/// their class suffix, so a wire added later needs no entry here.
 pub fn default_retry_on(e: &Fail) -> bool {
     if matches!(e, Fail::Interrupt(_) | Fail::Parent(_)) {
         return false;
     }
-    !matches!(
-        e.kind(),
-        "ModelError"
-            | "ModelAuthenticationError"
-            | "ModelPermissionDeniedError"
-            | "ModelInvalidRequestError"
-            | "ModelNotFoundError"
-            | "ContextOverflowError"
-            | "ModelRefusalError"
-            | "OpenAIAPIContextOverflowError"
-            | "OpenAIAuthenticationError"
-            | "OpenAIContextOverflowError"
-            | "OpenAIInvalidRequestError"
-            | "OpenAIModelNotFoundError"
-            | "OpenAIPermissionDeniedError"
-            | "OpenAIRefusalError"
-    )
+    // a gateway's budget refusal (`…QuotaExhaustedError`) and request validation
+    // (`UnprocessableEntityError`) fail the same way again
+    const FINAL: [&str; 8] = [
+        "AuthenticationError",
+        "PermissionDeniedError",
+        "InvalidRequestError",
+        "ModelNotFoundError",
+        "ContextOverflowError",
+        "RefusalError",
+        "QuotaExhaustedError",
+        "UnprocessableEntityError",
+    ];
+    let kind = e.kind();
+    kind != "ModelError" && !FINAL.iter().any(|s| kind.ends_with(s))
 }
 
 /// `RunnableRetry` defaults (`with_retry`): 3 attempts.
@@ -1487,10 +1504,14 @@ impl SummarizationToolMiddleware {
         s.trigger.iter().any(|clause| {
             clause.iter().all(|c| match c {
                 Size::Messages(n) => msgs.len() as i64 >= Self::threshold(*n as f64),
-                Size::Tokens(n) => reported_tokens(msgs) >= Self::threshold(*n as f64) as f64,
-                Size::Fraction(f) => s
-                    .max_input_tokens
-                    .is_some_and(|m| reported_tokens(msgs) >= Self::threshold(m as f64 * f) as f64),
+                Size::Tokens(n) => {
+                    reported_tokens(msgs, s.provider.as_deref())
+                        >= Self::threshold(*n as f64) as f64
+                }
+                Size::Fraction(f) => s.max_input_tokens.is_some_and(|m| {
+                    reported_tokens(msgs, s.provider.as_deref())
+                        >= Self::threshold(m as f64 * f) as f64
+                }),
             })
         })
     }
@@ -1634,5 +1655,41 @@ impl Middleware for SummarizationToolRef {
             req.system = Some(crate::agents::append_to_system(req.system.as_ref(), p));
         }
         next.run(req)
+    }
+}
+
+#[cfg(test)]
+mod provider_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn ai(provider: &str, total: i64) -> Value {
+        json!({"type": "ai", "content": "x", "usage_metadata": {"total_tokens": total},
+            "response_metadata": {"model_provider": provider}})
+    }
+
+    #[test]
+    fn a_reply_counts_when_its_vendor_is_the_summarized_models() {
+        let msgs = [ai("anthropic", 900)];
+        assert_eq!(reported_tokens(&msgs, Some("anthropic")), 900.0);
+        assert_eq!(reported_tokens(&msgs, Some("openai")), -1.0);
+        // a model that does not say is read as openai, as before
+        assert_eq!(reported_tokens(&msgs, None), -1.0);
+        assert_eq!(reported_tokens(&[ai("openai", 5)], None), 5.0);
+    }
+
+    #[test]
+    fn signed_thinking_kept_beside_the_content_is_dropped_with_the_bound_reasoning() {
+        let m = json!({"type": "ai", "content": "answer",
+            "additional_kwargs": {"thinking_blocks": [{"type": "thinking", "signature": "S"}], "reasoning_content": "hm", "keep": 1},
+            "response_metadata": {"model_provider": "anthropic"}});
+        let out = drop_bound_reasoning(&m);
+        assert_eq!(out["additional_kwargs"], json!({"keep": 1}));
+        assert_eq!(out["content"], "answer");
+        // a vendor whose reasoning is not bound to the history keeps everything
+        let mut openai = m.clone();
+        openai["response_metadata"]["model_provider"] = json!("openai");
+        assert_eq!(drop_bound_reasoning(&openai), openai);
     }
 }

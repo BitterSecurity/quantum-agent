@@ -27,7 +27,14 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
 [features]
 default = []
-openai = ["dep:reqwest", "dep:futures", "dep:rustls", "dep:rustls-platform-verifier"]
+http = ["dep:reqwest", "dep:futures", "dep:rustls", "dep:rustls-platform-verifier"]
+openai = ["http"]
+anthropic = ["http"]
+gateway = ["openai", "anthropic"]
+
+[[example]]
+name = "gateway"
+required-features = ["gateway"]
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

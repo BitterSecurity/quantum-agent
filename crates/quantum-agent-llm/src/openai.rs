@@ -25,25 +25,19 @@ use quantum_agent::checkpoint::value::BoxFut;
 use quantum_agent::errors::{Fail, fail};
 use quantum_agent::pycompat::py_repr;
 
-#[path = "openai_pyjson.rs"]
-pub mod pyjson;
+pub use crate::chunks::{add_chunks, chunk_to_message, parse_partial_json};
+use crate::chunks::{
+    closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy,
+};
+use crate::http::{self, Failure, Sse};
+use crate::model::{CostPolicy, Delivery, KeyError, LlmError, Served, Usage, Vendor, Wire};
+pub use crate::model::{ApiKey, Streaming, UsageTotals};
+pub use crate::pyjson;
 #[path = "openai_responses.rs"]
 pub mod responses;
 
 /// The API base `ChatOpenAI` uses when none is configured.
 pub const DEFAULT_BASE_URL: &str = "https://api.openai.com/v1";
-
-/// Where the API key comes from.
-#[derive(Clone, Debug, Default)]
-pub enum ApiKey {
-    /// A file holding the key (surrounding whitespace is trimmed).
-    File(PathBuf),
-    /// An environment variable.
-    Env(String),
-    /// No key (local servers).
-    #[default]
-    None,
-}
 
 /// How `with_structured_output` asks for the structure.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,16 +61,6 @@ impl StructuredMethod {
             other => Err(fail("ValueError", format!("Unrecognized method argument. Expected one of 'function_calling' or 'json_mode'. Received: '{other}'"))),
         }
     }
-}
-
-/// When to use the streaming endpoint.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Streaming {
-    /// Stream when the run streams `messages` (LangChain's `_should_stream` with a stream handler).
-    #[default]
-    Auto,
-    Always,
-    Never,
 }
 
 /// `ChatOpenAI(...)` settings. `None` / empty fields are not sent (`_default_params`).
@@ -156,6 +140,27 @@ pub struct OpenAiConfig {
     pub read_timeout: Duration,
     /// `max_retries=` (openai-python's default 2).
     pub max_retries: usize,
+    /// The vendor whose model answers when this client speaks to a gateway: it names the
+    /// `model_provider` of replies and the `ls_provider` of streamed chunks. `None`: `openai`.
+    pub upstream: Option<Vendor>,
+    /// Send the API key under this header name instead of `Authorization: Bearer` (a gateway's
+    /// own key header, e.g. `x-litellm-api-key`). The key is sent in exactly one header.
+    pub credential_header: Option<String>,
+    /// Request fields never sent, removed from the body last: parameters the serving side
+    /// rejects (LiteLLM runs with `drop_params` off, so an unsupported one is a 400).
+    pub omit_params: Vec<String>,
+    /// How the price of a call is read ([`CostPolicy`]).
+    pub cost_policy: CostPolicy,
+    /// A request header that carries the conversation id of the call
+    /// ([`ModelRequest::session`]), e.g. `x-litellm-session-id`, which a LiteLLM proxy groups
+    /// requests by (`litellm/proxy/litellm_pre_call_utils.py:1244`).
+    pub session_header: Option<String>,
+    /// Send the conversation id as `prompt_cache_key` too, so the provider's prompt cache is
+    /// keyed by the conversation.
+    pub prompt_cache_key_from_session: bool,
+    /// When the service refuses the conversation's reasoning (a 400 naming a signature, thinking
+    /// or encrypted content), send it once more without any ([`crate::model::strip_reasoning`]).
+    pub retry_without_reasoning: bool,
 }
 
 impl OpenAiConfig {
@@ -205,7 +210,25 @@ impl OpenAiConfig {
             connect_timeout: Duration::from_secs(5),
             read_timeout: Duration::from_secs(600),
             max_retries: 2,
+            upstream: None,
+            credential_header: None,
+            omit_params: Vec::new(),
+            cost_policy: CostPolicy::default(),
+            session_header: None,
+            prompt_cache_key_from_session: false,
+            retry_without_reasoning: false,
         }
+    }
+
+    /// The vendor behind this client's model ([`Self::upstream`]).
+    pub fn upstream(mut self, v: Vendor) -> Self {
+        self.upstream = Some(v);
+        self
+    }
+
+    /// The LangChain provider tag of this client's replies.
+    pub fn provider_tag(&self) -> &'static str {
+        self.upstream.map_or("openai", Vendor::tag)
     }
 
     /// `ChatOpenAI(model=model)` configured from the environment as the `openai` client is:
@@ -372,36 +395,18 @@ impl OpenAiConfig {
     }
 
     fn read_key(&self) -> Result<Option<String>, Fail> {
-        match &self.api_key {
-            ApiKey::None => Ok(None),
-            ApiKey::File(p) => std::fs::read_to_string(p)
-                .map(|s| Some(s.trim().to_string()))
-                .map_err(|e| fail("OpenAIError", format!("cannot read the API key file {}: {}", p.display(), e.kind()))),
-            ApiKey::Env(v) => std::env::var(v).ok().filter(|k| !k.is_empty()).map(Some).ok_or_else(|| {
-                fail(
-                    "OpenAIError",
-                    format!("The api_key client option must be set either by passing api_key to the client or by setting the {v} environment variable"),
-                )
-            }),
-        }
+        self.api_key.read().map_err(|e| match e {
+            KeyError::Unreadable { path, kind } => {
+                fail("OpenAIError", format!("cannot read the API key file {}: {kind}", path.display()))
+            }
+            KeyError::EnvMissing(v) => fail(
+                "OpenAIError",
+                format!(
+                    "The api_key client option must be set either by passing api_key to the client or by setting the {v} environment variable"
+                ),
+            ),
+        })
     }
-}
-
-/// Usage summed over the calls of one model.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct UsageTotals {
-    pub calls: usize,
-    pub failed_calls: usize,
-    /// HTTP attempts beyond the first (retries).
-    pub retries: usize,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    /// `usage.cost` when the provider reports one (OpenRouter-style gateways), in its currency.
-    pub cost: f64,
-    /// Wall time of each successful call.
-    pub latencies: Vec<Duration>,
-    /// Time to the first streamed chunk of each streamed call.
-    pub first_chunk: Vec<Duration>,
 }
 
 /// `with_structured_output(schema, method=…, include_raw=…, strict=…, tools=…)` options.
@@ -488,6 +493,8 @@ struct Bound {
     response_format: Option<Value>,
     /// `stream_usage=` bound per call (`_should_stream_usage`).
     stream_usage: Option<bool>,
+    /// The conversation this call belongs to.
+    session: Option<String>,
 }
 
 impl Bound {
@@ -530,6 +537,8 @@ pub struct PreparedRequest {
     /// `"/chat/completions"` or `"/responses"`.
     pub path: &'static str,
     pub body: Value,
+    /// The conversation this call belongs to ([`OpenAiConfig::session_header`]).
+    pub session: Option<String>,
 }
 
 impl ChatOpenAi {
@@ -543,12 +552,7 @@ impl ChatOpenAi {
             return Err(fail("ValueError", "n must be 1 when streaming."));
         }
         let key = cfg.read_key()?;
-        let http = reqwest::Client::builder()
-            .connect_timeout(cfg.connect_timeout)
-            .read_timeout(cfg.read_timeout)
-            .tls_backend_preconfigured(tls_config()?)
-            .build()
-            .map_err(|e| fail("OpenAIError", format!("cannot build the HTTP client: {e}")))?;
+        let http = http::build_client(&cfg.base_url, cfg.connect_timeout, cfg.read_timeout).map_err(|e| fail("OpenAIError", e.0))?;
         Ok(ChatOpenAi { inner: Arc::new(Inner { http, key, cfg, usage: Arc::default() }) })
     }
 
@@ -597,7 +601,7 @@ impl ChatOpenAi {
     pub fn ls_params(&self) -> Map<String, Value> {
         let c = &self.inner.cfg;
         let mut m = Map::new();
-        m.insert("ls_provider".into(), json!("openai"));
+        m.insert("ls_provider".into(), json!(c.provider_tag()));
         m.insert("ls_model_name".into(), json!(c.model));
         m.insert("ls_model_type".into(), json!("chat"));
         if let Some(t) = c.temperature {
@@ -892,31 +896,6 @@ impl BetaStream {
     }
 }
 
-fn closing_chunk(id: &str, content: Value) -> Value {
-    json!({
-        "content": content, "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null,
-        "id": id, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": null, "tool_call_chunks": [],
-        "chunk_position": "last"
-    })
-}
-
-/// Python truthiness of a JSON value.
-pub(crate) fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
-/// `json.dumps(v, separators=(",", ":"))`.
-pub(crate) fn compact_json(v: &Value) -> String {
-    serde_json::to_string(v).unwrap_or_default()
-}
-
 /// Tool types `convert_to_openai_tool` returns unchanged.
 const WELL_KNOWN_TOOLS: [&str; 12] =
     ["function", "file_search", "computer", "computer_use_preview", "code_interpreter", "mcp", "image_generation", "web_search_preview", "web_search", "tool_search", "apply_patch", "namespace"];
@@ -1186,6 +1165,7 @@ impl Inner {
             tools: out,
             response_format,
             stream_usage,
+            session: None,
         })
     }
 
@@ -1284,7 +1264,13 @@ impl Inner {
     fn prepare(&self, msgs: &[Value], bound: Bound, stream: bool) -> Result<PreparedRequest, Fail> {
         let mut p = self.default_params(stream);
         let stream_usage = bound.stream_usage;
+        let session = bound.session.clone();
         bound.into_map(&mut p);
+        if self.cfg.prompt_cache_key_from_session
+            && let Some(s) = &session
+        {
+            p.entry("prompt_cache_key").or_insert_with(|| json!(s));
+        }
         let responses = self.use_responses(&p);
         if stream && !responses && stream_usage.unwrap_or_else(|| self.stream_usage()) {
             p.insert("stream_options".into(), json!({"include_usage": true}));
@@ -1328,26 +1314,32 @@ impl Inner {
         for (k, v) in &self.cfg.extra_body {
             body.insert(k.clone(), v.clone());
         }
-        Ok(PreparedRequest { path: if responses { "/responses" } else { "/chat/completions" }, body: Value::Object(body) })
+        for k in &self.cfg.omit_params {
+            body.shift_remove(k);
+        }
+        let path = if responses {
+            "/responses"
+        } else {
+            "/chat/completions"
+        };
+        Ok(PreparedRequest {
+            path,
+            body: Value::Object(body),
+            session,
+        })
     }
 
-    fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<&Value>, retries: usize) {
-        let mut u = self.usage.lock().unwrap();
-        u.calls += 1;
-        u.retries += retries;
-        if !ok {
-            u.failed_calls += 1;
-            return;
-        }
-        u.latencies.push(started.elapsed());
-        if let Some(f) = first {
-            u.first_chunk.push(f);
-        }
-        if let Some(us) = usage {
-            u.input_tokens += us.get("prompt_tokens").or_else(|| us.get("input_tokens")).and_then(Value::as_u64).unwrap_or(0);
-            u.output_tokens += us.get("completion_tokens").or_else(|| us.get("output_tokens")).and_then(Value::as_u64).unwrap_or(0);
-            u.cost += us.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
-        }
+    fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<Usage>, retries: usize) {
+        let elapsed = started.elapsed();
+        let mut totals = self.usage.lock().unwrap();
+        totals.record(&self.cfg.model, ok, elapsed, first, usage, retries);
+    }
+
+    /// The usage of a finished call: the reply's `usage` and the model that answered.
+    fn call_usage(raw_usage: Option<&Value>, served: Option<&Value>) -> Option<Usage> {
+        let mut u = raw_usage.map(Usage::from_openai)?;
+        u.served_model = served.and_then(Value::as_str).map(String::from);
+        Some(u)
     }
 
     /// The headers openai-python sends with one attempt: the client's (`Accept`, `Content-Type`,
@@ -1368,13 +1360,19 @@ impl Inner {
         let mut h: Vec<(String, String)> = vec![("accept".into(), "application/json".into()), ("content-type".into(), "application/json".into())];
         h.extend(client_headers(self.cfg.async_client).into_iter().map(|(k, v)| (k.to_string(), v)));
         if let Some(k) = &self.key {
-            h.push(("authorization".into(), format!("Bearer {k}")));
+            match &self.cfg.credential_header {
+                Some(name) => h.push((name.clone(), k.clone())),
+                None => h.push(("authorization".into(), format!("Bearer {k}"))),
+            }
         }
         if let Some(o) = &self.cfg.organization {
             set(&mut h, "OpenAI-Organization", o.clone());
         }
         for (k, v) in &self.cfg.default_headers {
             set(&mut h, k, v.clone());
+        }
+        if let (Some(name), Some(id)) = (&self.cfg.session_header, &req.session) {
+            set(&mut h, name, id.clone());
         }
         let stream = req.body.get("stream") == Some(&Value::Bool(true));
         let parse = req.path != "/responses" && req.body.get("response_format").is_some();
@@ -1396,44 +1394,23 @@ impl Inner {
     async fn send(&self, req: &PreparedRequest) -> Result<(reqwest::Response, usize), Fail> {
         let url = format!("{}{}", self.cfg.base_url.trim_end_matches('/'), req.path);
         let bytes = serde_json::to_vec(&req.body).map_err(|e| fail("TypeError", e.to_string()))?;
-        let max = self.cfg.max_retries;
-        let mut attempt = 0;
-        loop {
-            let remaining = max - attempt;
-            let mut rb = self.http.post(&url);
-            for (k, v) in self.request_headers(req, attempt) {
-                rb = rb.header(k, v);
-            }
-            match rb.body(bytes.clone()).send().await {
-                Err(e) => {
-                    if remaining > 0 {
-                        tokio::time::sleep(retry_delay(attempt, None)).await;
-                        attempt += 1;
-                        continue;
-                    }
-                    return Err(if e.is_timeout() {
-                        fail("OpenAITimeoutError", "Request timed out.")
-                    } else {
-                        fail("OpenAIConnectionError", "Connection error.")
-                    });
-                }
-                Ok(resp) if !resp.status().is_success() => {
-                    if remaining > 0 && should_retry(&resp) {
-                        let d = retry_delay(attempt, Some(resp.headers()));
-                        drop(resp);
-                        tokio::time::sleep(d).await;
-                        attempt += 1;
-                        continue;
-                    }
-                    return Err(status_error(resp).await);
-                }
-                Ok(resp) => return Ok((resp, attempt)),
-            }
+        match http::post_with_retry(&self.http, &url, &bytes, self.cfg.max_retries, |attempt| self.request_headers(req, attempt)).await {
+            Ok(ok) => Ok(ok),
+            Err(Failure::Transport { timeout: true }) => Err(LlmError::timeout(wire_of(req.path)).into()),
+            Err(Failure::Transport { timeout: false }) => Err(LlmError::connection(wire_of(req.path), None).into()),
+            Err(Failure::Status(resp)) => Err(status_error(wire_of(req.path), resp).await),
         }
     }
 
-    fn headers_meta(&self, resp: &reqwest::Response) -> Map<String, Value> {
+    fn headers_meta(
+        &self,
+        resp: &reqwest::Response,
+        served: Option<&Served>,
+    ) -> Map<String, Value> {
         let mut m = Map::new();
+        if let Some(s) = served {
+            m.insert("gateway".into(), s.to_json());
+        }
         if self.cfg.include_response_headers {
             let h: Map<String, Value> = resp.headers().iter().map(|(k, v)| (k.as_str().to_string(), json!(v.to_str().unwrap_or("")))).collect();
             m.insert("headers".into(), Value::Object(h));
@@ -1448,18 +1425,27 @@ impl Inner {
             validate_input_tools(&req.body)?;
         }
         let started = Instant::now();
+        let wire = wire_of(req.path);
         let work = async {
             let (resp, retries) = self.send(&req).await?;
-            let meta = self.headers_meta(&resp);
-            let text = resp.text().await.map_err(|e| fail("OpenAIConnectionError", format!("Connection error: {}", e.without_url())))?;
-            let raw: Value = serde_json::from_str(&text).map_err(|e| fail("APIResponseValidationError", format!("{e}: {}", text.chars().take(500).collect::<String>())))?;
-            Ok::<_, Fail>((raw, meta, retries))
+            let served = http::served(resp.headers());
+            let meta = self.headers_meta(&resp, served.as_ref());
+            let text = resp.text().await.map_err(|e| LlmError::connection(wire, Some(&e.without_url().to_string())))?;
+            let raw: Value = serde_json::from_str(&text).map_err(|e| {
+                let head: String = text.chars().take(500).collect();
+                LlmError::protocol(wire, Delivery::PreStream, format!("{e}: {head}"))
+            })?;
+            // a gateway reports a failure in a 200 body (FreeHand `providers.check_json_reply`)
+            if raw.get("error").is_some_and(truthy) {
+                return Err(LlmError::from_error_object(wire, Delivery::In200Body, &raw).into());
+            }
+            Ok::<_, Fail>((raw, meta, retries, served))
         };
         let res = match self.cfg.timeout {
-            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(fail("OpenAITimeoutError", "Request timed out."))),
+            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        let (raw, meta, retries) = match res {
+        let (raw, meta, retries, served) = match res {
             Ok(x) => x,
             Err(e) => {
                 self.record(false, started, None, None, 0);
@@ -1471,8 +1457,16 @@ impl Inner {
         } else {
             chat_result(&raw, run, meta, req.body.get("response_format").is_some())
         };
-        self.record(out.is_ok(), started, None, raw.get("usage"), retries);
-        out
+        let mut usage = Self::call_usage(raw.get("usage"), raw.get("model"));
+        if let Some(u) = usage.as_mut() {
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
+        }
+        self.record(out.is_ok(), started, None, usage, retries);
+        let provider = self.cfg.provider_tag();
+        out.map(|mut ms| {
+            ms.iter_mut().for_each(|m| retag(provider, m));
+            ms
+        })
     }
 
     /// Streamed call: each chunk (with LangChain's metadata merge and run id) goes to `emit`;
@@ -1490,19 +1484,34 @@ impl Inner {
         let mut usage = None;
         let mut retries = 0;
         let is_responses = req.path == "/responses";
+        let wire = wire_of(req.path);
+        let provider = self.cfg.provider_tag();
         // a `response_format` streams through `beta.chat.completions.stream` (typed events)
         let mut beta = (!is_responses && req.body.get("response_format").is_some()).then(BetaStream::default);
+        // the terminal event: `[DONE]` (Chat) or `response.completed` / `response.incomplete`
+        let mut done = false;
+        let mut served: Option<Served> = None;
+        // the model the stream says answered, from its first event that names one (the merged
+        // message would join the names of every chunk that carries it)
+        let mut echoed: Option<Value> = None;
         let work = async {
             let (resp, r) = self.send(&req).await?;
             retries = r;
-            let mut base = Some(self.headers_meta(&resp)).filter(|m| !m.is_empty());
+            served = http::served(resp.headers());
+            let mut base =
+                Some(self.headers_meta(&resp, served.as_ref())).filter(|m| !m.is_empty());
             let mut sse = Sse::default();
             let mut body = resp.bytes_stream();
             let mut acc: Option<Value> = None;
             let mut state = responses::StreamState::new();
             let mut on_event = |data: &str, event: Option<&str>| -> Result<bool, Fail> {
                 if data.starts_with("[DONE]") {
+                    done = true;
                     return Ok(false);
+                }
+                // Chat Completions events have no names but `error`; a named one is a proxy's notice
+                if !is_responses && event.is_some_and(|e| e != "error") {
+                    return Ok(true);
                 }
                 if !is_responses
                     && beta.is_none()
@@ -1513,19 +1522,38 @@ impl Inner {
                         first = Some(started.elapsed());
                     }
                     base = None;
-                    push_chunk(&mut acc, chunk, emit)?;
+                    push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                     return Ok(true);
                 }
-                let raw: Value = serde_json::from_str(data).map_err(|e| fail("APIError", format!("invalid stream event: {e}")))?;
-                if event == Some("error") || (!is_responses && raw.get("error").is_some_and(truthy)) {
-                    let e = raw.get("error").unwrap_or(&raw);
-                    let msg = e.get("message").and_then(Value::as_str).unwrap_or("An error occurred during streaming").to_string();
-                    let code = e.get("code").and_then(Value::as_str);
-                    let ty = e.get("type").and_then(Value::as_str);
-                    let server = code == Some("server_error") || ty == Some("server_error");
-                    if !is_responses || event == Some("error") && raw.get("type").is_none() {
-                        return Err(fail(if server { "OpenAIStreamServerError" } else { "APIError" }, msg));
-                    }
+                let raw: Value = serde_json::from_str(data)
+                    .map_err(|e| LlmError::stream_event(wire, format!("invalid stream event: {e}"), false))?;
+                if echoed.is_none() {
+                    echoed = raw
+                        .get("model")
+                        .or_else(|| raw.pointer("/response/model"))
+                        .filter(|m| m.as_str().is_some_and(|m| !m.is_empty()))
+                        .cloned();
+                }
+                // a failure in the stream: Chat `data: {"error": ...}` (then `[DONE]`), Responses
+                // `event: error` or `response.failed`
+                let ty = raw.get("type").and_then(Value::as_str);
+                if event == Some("error")
+                    || ty == Some("error")
+                    || ty == Some("response.failed")
+                    || (!is_responses && raw.get("error").is_some_and(truthy))
+                {
+                    let err = match raw.pointer("/response/error").filter(|e| truthy(e)) {
+                        Some(e) if ty == Some("response.failed") => e.clone(),
+                        _ if ty == Some("response.failed") => {
+                            json!({"message": "The response failed."})
+                        }
+                        _ => raw.clone(),
+                    };
+                    return Err(LlmError::from_error_object(wire, Delivery::MidStream, &err).into());
+                }
+                if is_responses && matches!(ty, Some("response.completed" | "response.incomplete"))
+                {
+                    done = true;
                 }
                 if first.is_none() {
                     first = Some(started.elapsed());
@@ -1538,7 +1566,7 @@ impl Inner {
                         if chunk["id"].is_null() {
                             chunk["id"] = json!(run);
                         }
-                        push_chunk(&mut acc, chunk, emit)?;
+                        push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                     }
                     return Ok(true);
                 }
@@ -1561,11 +1589,13 @@ impl Inner {
                 if chunk["id"].is_null() {
                     chunk["id"] = json!(run);
                 }
-                push_chunk(&mut acc, chunk, emit)?;
+                push_chunk(&mut acc, retagged(provider, chunk), emit)?;
                 Ok(true)
             };
             'outer: while let Some(bytes) = body.next().await {
-                let bytes = bytes.map_err(|e| if e.is_timeout() { fail("OpenAITimeoutError", "Request timed out.") } else { fail("OpenAIConnectionError", "Connection error.") })?;
+                let bytes = bytes.map_err(|e| {
+                    if e.is_timeout() { LlmError::timeout(wire) } else { LlmError::connection(wire, None) }
+                })?;
                 for ev in sse.push(&bytes) {
                     if !on_event(&ev.data, ev.event.as_deref())? {
                         break 'outer;
@@ -1578,11 +1608,21 @@ impl Inner {
                 }
             }
             drop(on_event);
+            if !done {
+                let end = if is_responses {
+                    "response.completed"
+                } else {
+                    "[DONE]"
+                };
+                return Err(
+                    LlmError::interrupted(wire, format!("the stream ended before {end}")).into(),
+                );
+            }
             // `get_final_completion()` → `_get_generation_chunk_from_completion`
             if let Some(b) = beta.as_ref()
                 && let Some(chunk) = b.final_chunk(run, &self.cfg.model)?
             {
-                push_chunk(&mut acc, chunk, emit)?;
+                push_chunk(&mut acc, retagged(provider, chunk), emit)?;
             }
             let empty = if is_responses { json!([]) } else { json!("") };
             Ok::<_, Fail>(chunk_to_message(acc.unwrap_or_else(|| {
@@ -1592,11 +1632,49 @@ impl Inner {
             })))
         };
         let res = match self.cfg.timeout {
-            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(fail("OpenAITimeoutError", "Request timed out."))),
+            Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        self.record(res.is_ok(), started, first, usage.as_ref(), retries);
+        let mut call_usage = Self::call_usage(usage.as_ref(), echoed.as_ref());
+        if let Some(u) = call_usage.as_mut() {
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
+        }
+        self.record(res.is_ok(), started, first, call_usage, retries);
         res
+    }
+
+    /// One model call for `req` over `msgs` (the request's messages, or without their reasoning
+    /// after the service refused it: `stripped`).
+    async fn call(
+        &self,
+        req: &ModelRequest,
+        msgs: &[Value],
+        stripped: bool,
+    ) -> Result<Value, Fail> {
+        let mut bound = self.bind_call(&req.tools, req.builtin_tools(), &req.bind_kwargs)?;
+        bound.session = req.session().map(String::from);
+        let run = format!("lc_run--{}", req.run_id());
+        let mut out = if self.should_stream(req) {
+            let r = req.stream_handle();
+            self.stream(msgs, bound, &run, &mut move |c| r.emit_chunk(c))
+                .await?
+        } else {
+            self.generate(msgs, bound, &run, false)
+                .await?
+                .into_iter()
+                .next()
+                .unwrap_or(Value::Null)
+        };
+        if stripped
+            && let Some(rm) = out
+                .get_mut("response_metadata")
+                .and_then(Value::as_object_mut)
+        {
+            rm.insert("reasoning_stripped".into(), json!(true));
+        }
+        // `on_llm_end`: close the streamed message (or emit the unstreamed one whole)
+        req.emit_final(&mut out);
+        Ok(out)
     }
 
     fn should_stream(&self, req: &ModelRequest) -> bool {
@@ -1614,7 +1692,8 @@ impl Inner {
     /// `with_structured_output(...)` as a chat-model run of `req`: streamed (and its chunks on
     /// the `messages` stream) when the caller streams, as LangChain's `_should_stream` decides.
     async fn structured_req(&self, req: ModelRequest, schema: &Value, opts: &StructuredOutput) -> Result<Value, Fail> {
-        let (bound, method) = self.bind_structured(schema, opts)?;
+        let (mut bound, method) = self.bind_structured(schema, opts)?;
+        bound.session = req.session().map(String::from);
         let tool_name = bound.tools.first().and_then(|t| t.pointer("/function/name")).and_then(Value::as_str).map(String::from);
         let run = format!("lc_run--{}", req.run_id());
         let mut raw = if self.should_stream(&req) {
@@ -1698,17 +1777,17 @@ impl ChatModel for ChatOpenAi {
         let inner = self.inner.clone();
         req.extend_metadata(&self.ls_params());
         Box::pin(async move {
-            let bound = inner.bind_call(&req.tools, req.builtin_tools(), &req.bind_kwargs)?;
-            let run = format!("lc_run--{}", req.run_id());
-            let mut out = if inner.should_stream(&req) {
-                let r = req.stream_handle();
-                inner.stream(&req.messages, bound, &run, &mut move |c| r.emit_chunk(c)).await?
-            } else {
-                inner.generate(&req.messages, bound, &run, false).await?.into_iter().next().unwrap_or(Value::Null)
-            };
-            // `on_llm_end`: close the streamed message (or emit the unstreamed one whole)
-            req.emit_final(&mut out);
-            Ok(out)
+            match inner.call(&req, &req.messages, false).await {
+                Err(e)
+                    if inner.cfg.retry_without_reasoning && crate::model::rejects_reasoning(&e) =>
+                {
+                    match crate::model::strip_reasoning(&req.messages) {
+                        Some(without) => inner.call(&req, &without, true).await,
+                        None => Err(e),
+                    }
+                }
+                done => done,
+            }
         })
     }
 
@@ -1735,6 +1814,17 @@ impl ChatModel for ChatOpenAi {
         ChatOpenAi::profile(self)
     }
 
+    fn meta(&self) -> super::chat_model::ModelMeta {
+        let c = &self.inner.cfg;
+        super::chat_model::ModelMeta {
+            name: Some(c.model.clone()),
+            provider: Some(c.provider_tag().into()),
+            profile: ChatOpenAi::profile(self),
+            openai_compatible: true,
+            max_output_tokens: c.max_tokens.map(i64::from),
+        }
+    }
+
     fn bind_tools(&self, tools: &[ToolSpec]) -> Result<(), Fail> {
         for t in tools {
             let ok = !t.name.is_empty() && t.name.len() <= 64 && t.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
@@ -1748,147 +1838,31 @@ impl ChatModel for ChatOpenAi {
 
 // ------------------------------------------------------------------------------ HTTP: retries and errors
 
-/// `_parse_retry_after_header` (seconds; dates are not parsed).
-fn retry_after(h: &reqwest::header::HeaderMap) -> Option<f64> {
-    for (name, div) in [("retry-after-ms", 1000.0), ("retry-after", 1.0)] {
-        if let Some(v) = h.get(name).and_then(|v| v.to_str().ok())
-            && let Ok(d) = v.trim().parse::<f64>()
-        {
-            return Some(if d.is_infinite() && !matches!(v.trim().to_lowercase().as_str(), "inf" | "+inf" | "infinity" | "+infinity") { 121.0 } else { d / div });
-        }
-    }
-    None
+/// The wire a prepared request's path belongs to.
+fn wire_of(path: &str) -> Wire {
+    if path == "/responses" { Wire::Responses } else { Wire::ChatCompletions }
 }
 
-/// `_should_retry`.
-fn should_retry(resp: &reqwest::Response) -> bool {
-    if let Some(ra) = retry_after(resp.headers())
-        && ra.is_finite()
-        && ra > 120.0
+/// `_make_status_error_from_response` + langchain-openai's error classes ([`LlmError`]).
+async fn status_error(wire: Wire, resp: reqwest::Response) -> Fail {
+    http::status_error(wire, resp).await.into()
+}
+
+/// A reply names the vendor behind its model, not the wire, in `model_provider`.
+fn retag(provider: &str, v: &mut Value) {
+    if provider == "openai" {
+        return;
+    }
+    if let Some(rm) = v.get_mut("response_metadata").and_then(Value::as_object_mut)
+        && rm.contains_key("model_provider")
     {
-        return false;
+        rm.insert("model_provider".into(), json!(provider));
     }
-    match resp.headers().get("x-should-retry").and_then(|v| v.to_str().ok()) {
-        Some("true") => return true,
-        Some("false") => return false,
-        _ => {}
-    }
-    let s = resp.status().as_u16();
-    matches!(s, 408 | 409 | 429) || s >= 500
 }
 
-/// `_calculate_retry_timeout`.
-fn retry_delay(retries_taken: usize, h: Option<&reqwest::header::HeaderMap>) -> Duration {
-    if let Some(ra) = h.and_then(retry_after)
-        && ra.is_finite()
-        && ra > 0.0
-        && ra <= 120.0
-    {
-        return Duration::from_secs_f64(ra);
-    }
-    let sleep = (0.5 * 2f64.powi(retries_taken.min(1000) as i32)).min(8.0);
-    let rand = (uuid::Uuid::new_v4().as_u128() >> 64) as f64 / u64::MAX as f64;
-    Duration::from_secs_f64((sleep * (1.0 - 0.25 * rand)).max(0.0))
-}
-
-/// `_make_status_error_from_response` + langchain-openai's error classes.
-async fn status_error(resp: reqwest::Response) -> Fail {
-    let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
-    let t = text.trim();
-    // the body's `error.message` only (the body itself stays on the exception)
-    let mut msg = format!("Error code: {status}");
-    if let Ok(body) = serde_json::from_str::<Value>(t) {
-        let e = body.get("error").filter(|_| body.is_object()).unwrap_or(&body);
-        if let Some(m) = e.get("message").and_then(Value::as_str).filter(|m| !m.is_empty()) {
-            msg.push_str(" - ");
-            msg.push_str(m);
-        }
-    }
-    let kind = match status {
-        400 if ["context_length_exceeded", "Input tokens exceed the configured limit", "prompt is too long", "ContextWindowExceededError"].iter().any(|s| msg.contains(s)) => {
-            "OpenAIContextOverflowError"
-        }
-        400 => "OpenAIInvalidRequestError",
-        _ if msg.contains("exceeds the context window") => "OpenAIAPIContextOverflowError",
-        401 => "OpenAIAuthenticationError",
-        403 => "OpenAIPermissionDeniedError",
-        404 => "OpenAIModelNotFoundError",
-        409 => "ConflictError",
-        422 => "UnprocessableEntityError",
-        429 => "OpenAIRateLimitError",
-        s if s >= 500 => "OpenAIAPIError",
-        _ => "APIStatusError",
-    };
-    fail(kind, msg)
-}
-
-/// A server-sent event.
-struct SseEvent {
-    event: Option<String>,
-    data: String,
-}
-
-/// Incremental SSE decoder (the `openai` client's `SSEDecoder`).
-#[derive(Default)]
-struct Sse {
-    buf: String,
-    event: Option<String>,
-    data: Option<String>,
-}
-
-impl Sse {
-    fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) {
-        if line.is_empty() {
-            if self.data.is_some() || self.event.is_some() {
-                out.push(SseEvent { event: self.event.take(), data: self.data.take().unwrap_or_default() });
-            }
-            return;
-        }
-        if line.starts_with(':') {
-            return;
-        }
-        let (field, value) = match line.split_once(':') {
-            Some((f, v)) => (f, v.strip_prefix(' ').unwrap_or(v)),
-            None => (line, ""),
-        };
-        match field {
-            "event" => self.event = Some(value.to_string()),
-            "data" => match &mut self.data {
-                Some(d) => {
-                    d.push('\n');
-                    d.push_str(value);
-                }
-                None => self.data = Some(value.to_string()),
-            },
-            _ => {}
-        }
-    }
-
-    fn push(&mut self, bytes: &[u8]) -> Vec<SseEvent> {
-        let mut buf = std::mem::take(&mut self.buf);
-        buf.push_str(&String::from_utf8_lossy(bytes));
-        let mut out = Vec::new();
-        let mut start = 0;
-        while let Some(p) = buf[start..].find('\n') {
-            let line = &buf[start..start + p];
-            self.line(line.strip_suffix('\r').unwrap_or(line), &mut out);
-            start += p + 1;
-        }
-        buf.drain(..start);
-        self.buf = buf;
-        out
-    }
-
-    fn finish(&mut self) -> Vec<SseEvent> {
-        let mut out = Vec::new();
-        let rest = std::mem::take(&mut self.buf);
-        if !rest.is_empty() {
-            self.line(rest.trim_end_matches('\r'), &mut out);
-        }
-        self.line("", &mut out);
-        out
-    }
+fn retagged(provider: &str, mut v: Value) -> Value {
+    retag(provider, &mut v);
+    v
 }
 
 // ------------------------------------------------------------------------------ request mapping
@@ -2106,6 +2080,13 @@ pub fn convert_message_to_dict(m: &Value, responses: bool) -> Result<Map<String,
             if let Some(a) = audio.filter(truthy) {
                 d.insert("audio".into(), a);
             }
+            if !responses && let Some(Value::Array(tb)) = ak.and_then(|a| a.get("thinking_blocks"))
+            {
+                let blocks = resendable_thinking(tb);
+                if !blocks.is_empty() {
+                    d.insert("thinking_blocks".into(), Value::Array(blocks));
+                }
+            }
         }
         "system" => {
             d.insert("role".into(), ak.and_then(|a| a.get("__openai_role__")).cloned().unwrap_or(json!("system")));
@@ -2267,6 +2248,48 @@ fn parse_tool_calls(raw: Option<&Value>) -> (Vec<Value>, Vec<Value>) {
 }
 
 /// `_convert_dict_to_message` for an assistant message.
+/// Claude through Chat Completions answers with its thinking next to the content: LiteLLM's
+/// `thinking_blocks` (`{type: thinking, thinking, signature}` or `{type: redacted_thinking, data}`;
+/// `litellm/types/llms/openai.py:752`, `litellm/llms/anthropic/chat/handler.py:925`) and the
+/// `reasoning_content` text. Both are kept in `additional_kwargs`, and the blocks go back with
+/// the next request ([`convert_message_to_dict`]), since their signatures only verify as given.
+/// In a stream each delta carries blocks with an `index`, which the chunk merge joins.
+fn keep_reasoning(from: &Value, ak: &mut Map<String, Value>) {
+    if let Some(tb) = from
+        .get("thinking_blocks")
+        .filter(|t| t.as_array().is_some_and(|a| !a.is_empty()))
+    {
+        ak.insert("thinking_blocks".into(), tb.clone());
+    }
+    if let Some(rc) = from.get("reasoning_content").filter(|r| truthy(r)) {
+        ak.insert("reasoning_content".into(), rc.clone());
+    }
+}
+
+/// The `thinking_blocks` of a kept reply as the request takes them: signed thinking and
+/// redacted thinking, without the stream `index`. An unsigned block (a reply cut off mid-thought)
+/// is dropped, as the Messages wire does: the service refuses it.
+fn resendable_thinking(blocks: &[Value]) -> Vec<Value> {
+    let text = |b: &Value, k: &str| {
+        b.get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+    };
+    blocks
+        .iter()
+        .filter(|b| match b.get("type").and_then(Value::as_str) {
+            Some("thinking") => text(b, "signature"),
+            Some("redacted_thinking") => text(b, "data"),
+            _ => false,
+        })
+        .map(|b| {
+            let mut o = b.as_object().cloned().unwrap_or_default();
+            o.shift_remove("index");
+            Value::Object(o)
+        })
+        .collect()
+}
+
 fn ai_from_dict(m: &Value) -> Value {
     let content = match m.get("content") {
         None | Some(Value::Null) => json!(""),
@@ -2284,6 +2307,7 @@ fn ai_from_dict(m: &Value) -> Value {
     if let Some(r) = m.get("refusal").filter(|r| truthy(r)) {
         ak.insert("refusal".into(), r.clone());
     }
+    keep_reasoning(m, &mut ak);
     json!({
         "content": content, "additional_kwargs": ak, "response_metadata": {}, "type": "ai",
         "name": m.get("name").cloned().unwrap_or(Value::Null), "id": m.get("id").cloned().unwrap_or(Value::Null),
@@ -2396,41 +2420,6 @@ pub fn message_from_response(r: &Value, id: &str) -> Value {
     }
 }
 
-static EMPTY_CHUNK: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
-    json!({
-        "content": "", "additional_kwargs": {}, "response_metadata": {}, "type": "AIMessageChunk", "name": null,
-        "id": null, "tool_calls": [], "invalid_tool_calls": [], "usage_metadata": null, "tool_call_chunks": [], "chunk_position": null
-    })
-});
-
-fn empty_chunk(id: &str) -> Value {
-    let mut c = EMPTY_CHUNK.clone();
-    *slot(&mut c, "id") = Value::String(id.to_string());
-    c
-}
-
-/// `&mut v[key]` without allocating `key` when the object has it (`IndexMut` builds a `String`
-/// for every lookup). A missing key or a non-object takes `IndexMut` itself: inserted at the
-/// end, Null made an object, any other value a panic.
-fn slot<'a>(v: &'a mut Value, key: &str) -> &'a mut Value {
-    if v.as_object().is_some_and(|o| o.contains_key(key)) {
-        return v.as_object_mut().and_then(|o| o.get_mut(key)).expect("checked");
-    }
-    &mut v[key]
-}
-
-/// The chunk reaches `emit` before a merge error is returned, so the stream still shows the
-/// chunk that failed to merge.
-fn push_chunk(acc: &mut Option<Value>, chunk: Value, emit: &mut (dyn FnMut(Value) + Send)) -> Result<(), Fail> {
-    let merged = match acc.take() {
-        None => Ok(chunk.clone()),
-        Some(a) => add_chunks(a, &chunk),
-    };
-    emit(chunk);
-    *acc = Some(merged?);
-    Ok(())
-}
-
 /// A stream event to an `AIMessageChunk` dict (`_convert_chunk_to_generation_chunk` and the
 /// core's metadata merge), or `None` for events without a delta.
 pub fn chunk_from_stream(raw: &Value, id: &str, base: Option<&Map<String, Value>>) -> Option<Value> {
@@ -2446,6 +2435,9 @@ pub fn chunk_from_stream(raw: &Value, id: &str, base: Option<&Map<String, Value>
     let delta = choice.get("delta").filter(|d| !d.is_null())?;
     if let Some(s) = delta.get("content").filter(|s| truthy(s)) {
         c["content"] = s.clone();
+    }
+    if let Some(ak) = c["additional_kwargs"].as_object_mut() {
+        keep_reasoning(delta, ak);
     }
     if let Some(fc) = delta.get("function_call").filter(|f| truthy(f)) {
         let mut fc = fc.clone();
@@ -2585,203 +2577,6 @@ fn text_delta_chunk(data: &str, id: &str, base: Option<&Map<String, Value>>) -> 
     }
     *slot(&mut c, "response_metadata") = Value::Object(meta);
     Some(c)
-}
-
-/// `AIMessageChunk.init_tool_calls`: `tool_calls`/`invalid_tool_calls` from `tool_call_chunks`.
-pub(crate) fn init_chunk_tool_calls(c: &mut Value) {
-    let mut ok = Vec::new();
-    let mut bad = Vec::new();
-    for t in c["tool_call_chunks"].as_array().map(Vec::as_slice).unwrap_or_default() {
-        let args = t.get("args").and_then(Value::as_str).unwrap_or("");
-        let parsed = if args.is_empty() { Some(json!({})) } else { parse_partial_json(args) };
-        match parsed {
-            Some(a) if a.is_object() => ok.push(json!({
-                "name": t.get("name").and_then(Value::as_str).unwrap_or(""), "args": a, "id": t.get("id"), "type": "tool_call"
-            })),
-            _ => bad.push(json!({"name": t.get("name"), "args": t.get("args"), "id": t.get("id"), "error": null, "type": "invalid_tool_call"})),
-        }
-    }
-    *slot(c, "tool_calls") = Value::Array(ok);
-    *slot(c, "invalid_tool_calls") = Value::Array(bad);
-}
-
-/// `parse_partial_json` (its `None` and decode errors both as `None`).
-pub fn parse_partial_json(s: &str) -> Option<Value> {
-    pyjson::parse_partial_json(s).ok().flatten()
-}
-
-// ------------------------------------------------------------------------------ chunk addition
-
-/// `merge_dicts`.
-fn merge_dicts(left: &mut Map<String, Value>, right: &Map<String, Value>) -> Result<(), Fail> {
-    for (k, rv) in right {
-        let Some(lv) = left.get_mut(k) else {
-            left.insert(k.clone(), rv.clone());
-            continue;
-        };
-        if lv.is_null() {
-            *lv = rv.clone();
-            continue;
-        }
-        if rv.is_null() {
-            continue;
-        }
-        match (lv, rv) {
-            (Value::String(l), Value::String(r)) => {
-                let keep = (k == "index" && l.starts_with("lc_")) || (matches!(k.as_str(), "id" | "output_version" | "model_provider") && l == r);
-                if !keep {
-                    l.push_str(r);
-                }
-            }
-            (Value::Object(l), Value::Object(r)) => merge_dicts(l, r)?,
-            (Value::Array(l), Value::Array(r)) => merge_lists(l, r)?,
-            (l, r) if *l == *r => {}
-            (Value::Number(l), Value::Number(r)) if l.is_i64() && r.is_i64() => {
-                *l = if matches!(k.as_str(), "index" | "created" | "timestamp") {
-                    r.clone()
-                } else {
-                    (l.as_i64().unwrap_or(0) + r.as_i64().unwrap_or(0)).into()
-                };
-            }
-            _ => return Err(fail("TypeError", format!("Additional kwargs key {k} already exists in left dict and value has unsupported type."))),
-        }
-    }
-    Ok(())
-}
-
-/// `merge_lists`: elements with an integer `index` merge into the element with that index.
-fn merge_lists(left: &mut Vec<Value>, right: &[Value]) -> Result<(), Fail> {
-    for e in right {
-        let idx = e.get("index").filter(|i| i.is_i64() || i.as_str().is_some_and(|s| s.starts_with("lc_")));
-        let Some(idx) = idx else {
-            left.push(e.clone());
-            continue;
-        };
-        let blank = |v: Option<&Value>| v.is_none_or(|v| v.is_null() || v.as_str() == Some(""));
-        let pos = left.iter().position(|l| l.get("index") == Some(idx) && (blank(l.get("id")) || blank(e.get("id")) || l.get("id") == e.get("id")));
-        match pos {
-            Some(p) => {
-                let mut ne = e.as_object().cloned().unwrap_or_default();
-                ne.shift_remove("type");
-                if let Some(l) = left[p].as_object_mut() {
-                    merge_dicts(l, &ne)?;
-                }
-            }
-            None => left.push(e.clone()),
-        }
-    }
-    Ok(())
-}
-
-/// `add_usage`: integer fields summed recursively.
-fn add_usage(l: &Value, r: &Value) -> Value {
-    match (l, r) {
-        (Value::Null, x) | (x, Value::Null) => x.clone(),
-        (Value::Object(a), Value::Object(b)) => {
-            let mut m = a.clone();
-            for (k, v) in b {
-                let s = m.get(k).map(|x| add_usage(x, v)).unwrap_or_else(|| v.clone());
-                m.insert(k.clone(), s);
-            }
-            Value::Object(m)
-        }
-        (Value::Number(a), Value::Number(b)) => json!(a.as_i64().unwrap_or(0) + b.as_i64().unwrap_or(0)),
-        (_, b) => b.clone(),
-    }
-}
-
-/// The merged chunk's id (`add_ai_message_chunks`): the first provider id, else the first
-/// `lc_run-` id, else the first id. True when that is `b`'s.
-fn id_from_b(a: &Value, b: &Value) -> bool {
-    let provider = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty() && !s.starts_with("lc_"));
-    let run = |v: &Value| v.as_str().is_some_and(|s| s.starts_with("lc_run-"));
-    if provider(a) {
-        false
-    } else if provider(b) {
-        true
-    } else if run(a) {
-        false
-    } else if run(b) {
-        true
-    } else {
-        !a.as_str().is_some_and(|s| !s.is_empty())
-    }
-}
-
-/// `merge_content`: strings concatenate, lists merge by `index`.
-fn merge_content(l: Value, r: &Value) -> Result<Value, Fail> {
-    Ok(match (l, r) {
-        (Value::String(mut l), Value::String(r)) => {
-            l.push_str(r);
-            Value::String(l)
-        }
-        (Value::Array(mut l), Value::Array(r)) => {
-            merge_lists(&mut l, r)?;
-            Value::Array(l)
-        }
-        (Value::String(l), Value::Array(r)) => {
-            let mut v = if l.is_empty() { vec![] } else { vec![json!(l)] };
-            v.extend(r.iter().cloned());
-            Value::Array(v)
-        }
-        (Value::Array(mut l), Value::String(r)) => {
-            if !r.is_empty() {
-                l.push(json!(r));
-            }
-            Value::Array(l)
-        }
-        (l, _) => l,
-    })
-}
-
-/// `AIMessageChunk + AIMessageChunk` (`add_ai_message_chunks`).
-pub fn add_chunks(mut a: Value, b: &Value) -> Result<Value, Fail> {
-    let content = slot(&mut a, "content").take();
-    *slot(&mut a, "content") = merge_content(content, &b["content"])?;
-    for key in ["additional_kwargs", "response_metadata"] {
-        let mut l = match slot(&mut a, key).take() {
-            Value::Object(m) => m,
-            _ => Map::new(),
-        };
-        if let Some(r) = b[key].as_object() {
-            merge_dicts(&mut l, r)?;
-        }
-        *slot(&mut a, key) = Value::Object(l);
-    }
-    let mut tcc = match slot(&mut a, "tool_call_chunks").take() {
-        Value::Array(v) => v,
-        _ => Vec::new(),
-    };
-    merge_lists(&mut tcc, b["tool_call_chunks"].as_array().map(Vec::as_slice).unwrap_or(&[]))?;
-    for t in &mut tcc {
-        if let Some(o) = t.as_object_mut() {
-            o.insert("type".into(), json!("tool_call_chunk"));
-        }
-    }
-    *slot(&mut a, "tool_call_chunks") = Value::Array(tcc);
-    let usage = slot(&mut a, "usage_metadata").take();
-    *slot(&mut a, "usage_metadata") = match (usage, &b["usage_metadata"]) {
-        (l, Value::Null) => l,
-        (l, r) => add_usage(&l, r),
-    };
-    if id_from_b(&a["id"], &b["id"]) {
-        *slot(&mut a, "id") = b["id"].clone();
-    }
-    if b["chunk_position"] == "last" {
-        *slot(&mut a, "chunk_position") = json!("last");
-    }
-    init_chunk_tool_calls(&mut a);
-    Ok(a)
-}
-
-/// `message_chunk_to_message`: the merged chunk as an `AIMessage` dict.
-pub fn chunk_to_message(mut c: Value) -> Value {
-    if let Some(o) = c.as_object_mut() {
-        o.shift_remove("tool_call_chunks");
-        o.shift_remove("chunk_position");
-        o.insert("type".into(), json!("ai"));
-    }
-    c
 }
 
 #[cfg(test)]
@@ -2956,23 +2751,6 @@ mod tests {
     }
 
     #[test]
-    fn sse_decoding() {
-        let mut s = Sse::default();
-        let mut evs = s.push(b"event: response.created\ndata: {\"a\"");
-        evs.extend(s.push(b":1}\n\ndata: [DONE]\n\n"));
-        assert_eq!(evs.len(), 2);
-        assert_eq!(evs[0].event.as_deref(), Some("response.created"));
-        assert_eq!(evs[0].data, "{\"a\":1}");
-        assert_eq!(evs[1].data, "[DONE]");
-        let mut s = Sse::default();
-        let mut evs = s.push(b"data: a\r\ndata:\r\n: note\ndata: b\n\ndata");
-        evs.extend(s.push(b": c\n"));
-        evs.extend(s.finish());
-        let data: Vec<&str> = evs.iter().map(|e| e.data.as_str()).collect();
-        assert_eq!(data, ["a\n\nb", "c"]);
-    }
-
-    #[test]
     fn text_events_take_the_typed_path() {
         let base: Map<String, Value> = serde_json::from_value(json!({"headers": {"x-request-id": "r1"}})).unwrap();
         let typed = [
@@ -3097,24 +2875,6 @@ pub fn client_headers(async_client: bool) -> Vec<(&'static str, String)> {
     ]
 }
 
-
-/// The client's TLS configuration: what reqwest builds for rustls (the platform verifier over
-/// the system roots, TLS 1.2/1.3, SNI, no client auth; ALPN `http/1.1`, as httpx without
-/// HTTP/2), on the `ring` provider instead of reqwest's default `aws-lc-rs`. aws-lc seeds its
-/// DRBG from CPU-jitter entropy on first use, ~50 ms of CPU in the first handshake of each
-/// process; ring takes its randomness from the OS, as OpenSSL does under openai-python.
-fn tls_config() -> Result<rustls::ClientConfig, Fail> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let verifier = rustls_platform_verifier::Verifier::new(provider.clone()).map_err(|e| fail("OpenAIError", format!("cannot load the TLS roots: {e}")))?;
-    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|e| fail("OpenAIError", format!("TLS configuration: {e}")))?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(tls)
-}
 
 /// langchain-openai's bundled model profiles (`langchain_openai/data/_profiles.py`,
 /// `_PROFILES`, captured as JSON for this crate).

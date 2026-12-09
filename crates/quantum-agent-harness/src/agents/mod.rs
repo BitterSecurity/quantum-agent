@@ -473,8 +473,22 @@ pub struct ModelInfo {
 }
 
 impl ModelInfo {
-    /// A `ChatOpenAI` model (`ls_provider="openai"`): its name, output limit and profile (the
-    /// given one, else `ChatOpenAI.profile`).
+    /// What a model says about itself (`ChatModel::meta`): its name, the vendor behind it
+    /// (`ls_provider`, so a Claude model reached through a gateway is `anthropic`), its profile
+    /// (the gateway's limits and capabilities included) and its output limit.
+    pub fn from_model(model: &dyn quantum_agent_llm::chat_model::ChatModel) -> Self {
+        let m = model.meta();
+        ModelInfo {
+            name: m.name,
+            provider: m.provider,
+            profile: m.profile,
+            openai_compatible: m.openai_compatible,
+            max_output_tokens: m.max_output_tokens,
+        }
+    }
+
+    /// A `ChatOpenAI` model: its name, the vendor behind it (`openai`, or the vendor of a
+    /// gateway's alias), output limit and profile (the given one, else `ChatOpenAI.profile`).
     pub fn openai(
         model: &quantum_agent_llm::openai::ChatOpenAi,
         profile: Option<Map<String, Value>>,
@@ -482,7 +496,7 @@ impl ModelInfo {
         let cfg = model.config();
         ModelInfo {
             name: Some(cfg.model.clone()),
-            provider: Some("openai".into()),
+            provider: Some(cfg.provider_tag().into()),
             profile: profile.or_else(|| model.profile()),
             openai_compatible: true,
             max_output_tokens: cfg.max_tokens.map(i64::from),

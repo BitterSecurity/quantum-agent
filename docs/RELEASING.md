@@ -35,7 +35,7 @@ The order follows the layers in `tools/layers.toml`: a crate is published after 
 
 For each name, run `cargo publish --dry-run -p <crate> --locked`, then `cargo publish -p <crate> --locked` with a crates.io credential that has publish permission. Do not put a registry token in the repository or a PR. Crate uploads are permanent. If one upload fails, resolve the failure before continuing; do not move the tag to a different commit.
 
-Before publishing `quantum-agent-harness`, inspect the normalized `Cargo.toml` in its `.crate` (`cargo package --list -p quantum-agent-harness`): it must use registry dependencies. CI runs `cargo package --locked -p quantum-agent-harness`, which builds the harness against the registry versions of its dependencies. That passes while the workspace dependency version is on crates.io. In a release that raises the workspace version, the step fails until the dependencies are published; run it after those uploads and remove it from CI in that release PR.
+Before publishing `quantum-agent-harness`, inspect the normalized `Cargo.toml` in its `.crate` (`cargo package --list -p quantum-agent-harness`): it must use registry dependencies. CI runs `cargo package --locked -p quantum-agent-llm -p quantum-agent-harness`. Packaging the two together makes the harness resolve against the llm crate in this checkout, so an llm feature that is not on crates.io yet (such as `gateway`) does not fail the check; the harness's other dependencies come from the registry. That passes while those dependency versions are on crates.io. In a release that raises the workspace version, the step fails until the dependencies are published; run it after those uploads and remove it from CI in that release PR.
 
 ### Publish from GitHub Actions
 

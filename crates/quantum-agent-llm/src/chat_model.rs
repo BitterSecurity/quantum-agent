@@ -50,6 +50,9 @@ pub struct ModelRequest {
     pub bind_kwargs: Map<String, Value>,
     streaming: ModelStreaming,
     sink: Option<NodeCtx>,
+    /// The conversation this call belongs to (the graph's `thread_id`): a gateway groups
+    /// requests and keys its prompt cache by it.
+    session: Option<String>,
     /// The call's tags: the node's, then the model's (`CallbackManager.add_tags`).
     tags: Vec<String>,
     node_tags: Vec<String>,
@@ -73,6 +76,7 @@ impl ModelRequest {
             bind_kwargs: Map::new(),
             streaming: ModelStreaming::Off,
             sink: None,
+            session: None,
             tags: Vec::new(),
             node_tags: Vec::new(),
             model_tags: Vec::new(),
@@ -95,6 +99,7 @@ impl ModelRequest {
             bind_kwargs: Map::new(),
             streaming: self.streaming,
             sink: self.sink.clone(),
+            session: self.session.clone(),
             tags: self.tags.clone(),
             node_tags: self.node_tags.clone(),
             model_tags: self.model_tags.clone(),
@@ -140,6 +145,10 @@ impl ModelRequest {
     /// route streamed chunks there and inherit the node's tags.
     pub fn with_stream(mut self, ctx: &NodeCtx) -> Self {
         self.streaming = ctx.model_streaming();
+        let thread = &ctx.info().thread_id;
+        if self.session.is_none() && !thread.is_empty() {
+            self.session = Some(thread.clone());
+        }
         if ctx.messages_enabled() {
             *self.metadata.lock().unwrap() = model_metadata(ctx);
             self.node_tags = ctx.tags().to_vec();
@@ -147,6 +156,18 @@ impl ModelRequest {
             self.sink = Some(ctx.clone());
         }
         self
+    }
+
+    /// The conversation this call belongs to ([`ModelRequest::session`]).
+    pub fn with_session(mut self, session: impl Into<String>) -> Self {
+        self.session = Some(session.into()).filter(|s| !s.is_empty());
+        self
+    }
+
+    /// The conversation this call belongs to: set with [`ModelRequest::with_session`], else the
+    /// thread of the graph run that [`ModelRequest::with_stream`] saw.
+    pub fn session(&self) -> Option<&str> {
+        self.session.as_deref()
     }
 
     /// The model's own tags (`model.with_config(tags=[…])`).
@@ -316,8 +337,31 @@ fn model_metadata(ctx: &NodeCtx) -> Value {
     m
 }
 
+/// What the harness reads off a model besides calling it (`model_name`, `_get_ls_params()`,
+/// `profile`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ModelMeta {
+    /// The model name a request carries.
+    pub name: Option<String>,
+    /// The vendor LangChain tags the model's replies with (`ls_provider`, `model_provider`):
+    /// `openai`, `anthropic`, `google_genai`. Behind a gateway it is the vendor behind the alias.
+    pub provider: Option<String>,
+    /// `model.profile` (`max_input_tokens`, `structured_output`, ...).
+    pub profile: Option<Map<String, Value>>,
+    /// The model speaks an OpenAI-compatible wire (a `BaseChatOpenAI`).
+    pub openai_compatible: bool,
+    /// The configured output limit (`max_tokens`).
+    pub max_output_tokens: Option<i64>,
+}
+
 /// A chat model (`BaseChatModel`).
 pub trait ChatModel: Send + Sync {
+    /// What the harness reads off the model besides calling it; empty for a model that says
+    /// nothing.
+    fn meta(&self) -> ModelMeta {
+        ModelMeta::default()
+    }
+
     /// Generate one AI message (a dict with `type: "ai"`, `content`, `id`, `tool_calls`).
     fn invoke(&self, req: ModelRequest) -> BoxFut<Result<Value, Fail>>;
 
