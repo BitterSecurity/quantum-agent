@@ -7,8 +7,17 @@ use reqwest::StatusCode;
 use reqwest::header::HeaderMap;
 
 /// `_parse_retry_after_header` (seconds; dates are not parsed).
+///
+/// A LiteLLM proxy does not pass a provider's `retry-after` on as its own header: it arrives as
+/// `llm_provider-retry-after` (measured on v1.113.0 with an upstream 429), so those names are
+/// read after the plain ones.
 pub fn retry_after(h: &HeaderMap) -> Option<f64> {
-    for (name, div) in [("retry-after-ms", 1000.0), ("retry-after", 1.0)] {
+    for (name, div) in [
+        ("retry-after-ms", 1000.0),
+        ("retry-after", 1.0),
+        ("llm_provider-retry-after-ms", 1000.0),
+        ("llm_provider-retry-after", 1.0),
+    ] {
         if let Some(v) = h.get(name).and_then(|v| v.to_str().ok())
             && let Ok(d) = v.trim().parse::<f64>()
         {

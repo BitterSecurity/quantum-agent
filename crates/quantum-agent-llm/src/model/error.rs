@@ -170,11 +170,13 @@ fn plain_text(body: &str) -> Option<String> {
     (!collapsed.is_empty()).then(|| collapsed.chars().take(400).collect())
 }
 
-/// A gateway (LiteLLM) puts the provider's whole error body inside its own message:
-/// `litellm.APIError: ... {"error": {"message": "You have exceeded your monthly quota"}} ... model
-/// group failed`. The provider's message is the one that says what is wrong; the text around it
-/// stays when there is none (FreeHand `agent._innermost`; LiteLLM wraps in
-/// `litellm/exceptions.py` and `litellm/router.py`).
+/// A gateway (LiteLLM) puts the provider's error inside its own message, as JSON
+/// (`litellm.APIError: ... {"error": {"message": "You have exceeded your monthly quota"}} ...`)
+/// or as text (`litellm.InternalServerError: InternalServerError: OpenAIException - <provider
+/// message>\n\nLiteLLM: model group 'x' failed with the error above.`; the format is
+/// `litellm/exceptions.py` and `litellm/router.py`, observed on v1.113.0). The provider's
+/// message is the one that says what is wrong; the text around it stays when there is none
+/// (FreeHand `agent._innermost`).
 pub fn innermost(message: &str) -> String {
     if let Some(start) = message.find('{')
         && let Some(Ok(inner)) = serde_json::Deserializer::from_str(&message[start..])
@@ -185,6 +187,18 @@ pub fn innermost(message: &str) -> String {
         && !deeper.starts_with('{')
     {
         return innermost(&deeper);
+    }
+    if message.starts_with("litellm.")
+        && let Some(i) = message.find("Exception - ")
+    {
+        let provider = message[i + "Exception - ".len()..]
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim();
+        if !provider.is_empty() {
+            return provider.chars().take(400).collect();
+        }
     }
     message
         .split_whitespace()
@@ -227,6 +241,10 @@ fn error_code(body: &Value) -> Option<String> {
 /// A LiteLLM budget refusal: HTTP 422 with `type: budget_exceeded` (`litellm/proxy/_types.py`
 /// `ProxyErrorTypes.budget_exceeded`) or `Budget has been exceeded!` (`litellm/exceptions.py`
 /// `BudgetExceededError`, status `litellm.budget_exceeded_status_code` = 422).
+fn is_unknown_model(message: &str) -> bool {
+    message.contains("Invalid model name passed in model=")
+}
+
 fn is_budget(code: Option<&str>, message: &str) -> bool {
     code == Some("budget_exceeded") || message.contains("Budget has been exceeded")
 }
@@ -239,6 +257,10 @@ fn class_of_status(status: u16, code: Option<&str>, message: &str) -> ErrorClass
     }
     if is_budget(code, message) {
         return ErrorClass::QuotaExhausted;
+    }
+    // LiteLLM answers a name it does not serve with 400, not 404
+    if status == 400 && is_unknown_model(message) {
+        return ErrorClass::ModelNotFound;
     }
     match status {
         400 => ErrorClass::InvalidRequest,

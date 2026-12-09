@@ -128,7 +128,7 @@ async fn each_wire_reaches_its_endpoint_with_exactly_one_credential_header() {
             "/v1/messages" => messages_reply(),
             _ => chat_reply(),
         }]);
-        let gw = gateway(&srv.base, model).with_catalog(cat.clone());
+        let gw = gateway(&srv.base, &format!("each-{model}")).with_catalog(cat.clone());
         let out = gw.chat_model(model).unwrap().invoke(hi()).await.unwrap();
         assert_eq!(
             out["content"]
@@ -165,7 +165,7 @@ async fn a_configured_key_header_carries_the_key_on_every_wire_and_nothing_else_
         ("gw-claude", messages_reply()),
     ] {
         let srv = FakeServer::start(vec![reply]);
-        let gw = gateway(&srv.base, model)
+        let gw = gateway(&srv.base, &format!("header-{model}"))
             .key_header("x-litellm-api-key")
             .with_catalog(cat.clone());
         gw.chat_model(model).unwrap().invoke(hi()).await.unwrap();

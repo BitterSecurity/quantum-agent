@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use quantum_agent::errors::Fail;
 
-use super::{Gateway, GatewayAuth, Route};
+use super::{Family, Gateway, GatewayAuth, Route};
 use crate::anthropic::{AnthropicConfig, ChatAnthropic};
 use crate::chat_model::ChatModelRef;
 use crate::model::Wire;
@@ -34,6 +34,90 @@ fn chatgpt_omitted(wire: Wire) -> &'static [&'static str] {
     }
 }
 
+/// Optional request parameters by the name `supported_openai_params` lists them under, for each
+/// body key a route may send. LiteLLM runs with `drop_params` off, so a parameter the model does
+/// not accept is a 400 (`UnsupportedParamsError`, measured on v1.113.0); a parameter the
+/// gateway does not list for the model is left out instead. Functional fields (`tools`,
+/// `tool_choice`, `response_format`, `stream_options`, the token limit) are never gated.
+fn gated_keys(wire: Wire) -> &'static [(&'static str, &'static [&'static str])] {
+    match wire {
+        Wire::ChatCompletions => &[
+            ("temperature", &["temperature"]),
+            ("top_p", &["top_p"]),
+            ("presence_penalty", &["presence_penalty"]),
+            ("frequency_penalty", &["frequency_penalty"]),
+            ("seed", &["seed"]),
+            ("logprobs", &["logprobs"]),
+            ("top_logprobs", &["top_logprobs"]),
+            ("logit_bias", &["logit_bias"]),
+            ("stop", &["stop"]),
+            ("n", &["n"]),
+            ("reasoning_effort", &["reasoning_effort"]),
+            ("service_tier", &["service_tier"]),
+            ("store", &["store"]),
+            ("parallel_tool_calls", &["parallel_tool_calls"]),
+            ("prompt_cache_key", &["prompt_cache_key"]),
+        ],
+        Wire::Responses => &[
+            ("temperature", &["temperature"]),
+            ("top_p", &["top_p"]),
+            ("reasoning", &["reasoning_effort"]),
+            ("service_tier", &["service_tier"]),
+            ("store", &["store"]),
+            ("parallel_tool_calls", &["parallel_tool_calls"]),
+            ("prompt_cache_key", &["prompt_cache_key"]),
+        ],
+        // a Claude model behind a translating gateway takes the Messages names; the OpenAI
+        // list covers the sampling parameters both have
+        Wire::AnthropicMessages => &[
+            ("temperature", &["temperature"]),
+            ("top_p", &["top_p"]),
+            ("stop_sequences", &["stop"]),
+        ],
+    }
+}
+
+/// The body keys of reasoning, per wire.
+fn reasoning_keys(wire: Wire) -> &'static [&'static str] {
+    match wire {
+        Wire::ChatCompletions => &["reasoning_effort"],
+        Wire::Responses => &["reasoning", "include"],
+        Wire::AnthropicMessages => &["thinking", "output_config"],
+    }
+}
+
+/// What the gateway's metadata says a route must not send (research report rule 12). Unknown
+/// is not a refusal: only a parameter list that omits the name, or a `supports_*` of `false`,
+/// removes anything. A native Anthropic route is not gated by the OpenAI parameter list.
+pub(super) fn gated(route: &Route) -> Vec<String> {
+    let Some(info) = route.info.as_ref() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    if let Some(list) = &info.supported_params
+        && route.family != Some(Family::Anthropic)
+    {
+        for (key, names) in gated_keys(route.wire) {
+            if !names.iter().any(|n| list.iter().any(|l| l == n)) {
+                out.push((*key).to_string());
+            }
+        }
+    }
+    if info.supports.reasoning == Some(false) {
+        out.extend(reasoning_keys(route.wire).iter().map(|k| k.to_string()));
+    }
+    if info.supports.sampling_params == Some(false) {
+        out.extend(
+            ["temperature", "top_p", "top_k"]
+                .iter()
+                .map(|k| k.to_string()),
+        );
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 impl Gateway {
     fn credential_header(&self) -> Option<String> {
         match &self.auth {
@@ -44,7 +128,7 @@ impl Gateway {
 
     /// Headers every request to the gateway carries besides the key. FreeHand #364: some
     /// gateways refuse an HTTP library's default agent, so the agent is ours.
-    fn request_headers(&self) -> Vec<(String, String)> {
+    pub(super) fn request_headers(&self) -> Vec<(String, String)> {
         vec![(
             "user-agent".into(),
             format!("quantum-agent/{}", env!("CARGO_PKG_VERSION")),
@@ -62,11 +146,10 @@ impl Gateway {
         c.max_retries = self.options.client_retries;
         c.default_headers = self.request_headers();
         c.profile = route.profile();
+        c.omit_params = gated(route);
         if route.chatgpt() {
-            c.omit_params = chatgpt_omitted(route.wire)
-                .iter()
-                .map(|k| k.to_string())
-                .collect();
+            c.omit_params
+                .extend(chatgpt_omitted(route.wire).iter().map(|k| k.to_string()));
         }
         c
     }
@@ -79,6 +162,7 @@ impl Gateway {
         c.max_retries = self.options.client_retries;
         c.default_headers = self.request_headers();
         c.profile = route.profile();
+        c.omit_params = gated(route);
         c
     }
 

@@ -96,3 +96,30 @@ async fn a_refused_connection_is_a_transport_failure() {
     };
     assert!(!timeout);
 }
+
+#[tokio::test]
+async fn a_proxys_prefixed_retry_after_is_honoured() {
+    // LiteLLM passes a provider's retry-after on as `llm_provider-retry-after`
+    let srv = FakeServer::start(vec![
+        Reply::json(429, r#"{"error":{"message":"slow down"}}"#)
+            .header("llm_provider-retry-after", "0.3"),
+        Reply::json(200, r#"{"ok":true}"#),
+    ]);
+    let started = Instant::now();
+    let (resp, retries) = post_with_retry(
+        &client(&srv.base),
+        &format!("{}/x", srv.base),
+        b"{}",
+        2,
+        |_| vec![],
+    )
+    .await
+    .map_err(|_| "failed")
+    .unwrap();
+    assert_eq!((resp.status().as_u16(), retries), (200, 1));
+    assert!(
+        started.elapsed() >= Duration::from_millis(300),
+        "waited {:?}",
+        started.elapsed()
+    );
+}

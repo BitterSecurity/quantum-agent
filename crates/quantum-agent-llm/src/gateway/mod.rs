@@ -12,6 +12,7 @@
 //! file it was read from.
 
 mod build;
+mod catalog;
 mod route;
 
 use std::collections::BTreeMap;
@@ -20,6 +21,7 @@ use std::time::Duration;
 
 use quantum_agent::errors::{Fail, fail};
 
+pub use catalog::CatalogLoad;
 pub use route::{Basis, Family, Route};
 
 use crate::model::{ApiKey, Catalog, ModelInfo, Wire, WireSet};
@@ -71,7 +73,7 @@ pub struct Gateway {
     overrides: BTreeMap<String, Wire>,
     options: GatewayOptions,
     /// What the gateway reported about its models, shared by the clones of this gateway.
-    catalog: Arc<Mutex<Option<Catalog>>>,
+    catalog: Arc<Mutex<Option<catalog::Loaded>>>,
 }
 
 /// The gateway root without a trailing `/` or a `/v1`: OpenAI-style wires take `{root}/v1`,
@@ -103,7 +105,10 @@ impl Gateway {
     /// Use `catalog` as what the gateway reports about its models (see
     /// [`Gateway::route`]); it replaces any catalog loaded before.
     pub fn with_catalog(self, catalog: Catalog) -> Self {
-        *self.catalog.lock().unwrap() = Some(catalog);
+        *self.catalog.lock().unwrap() = Some(catalog::Loaded {
+            catalog,
+            models: Vec::new(),
+        });
         self
     }
 
@@ -113,6 +118,7 @@ impl Gateway {
             .lock()
             .unwrap()
             .as_ref()?
+            .catalog
             .lookup(model)
             .cloned()
     }
