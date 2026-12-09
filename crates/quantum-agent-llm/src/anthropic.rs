@@ -19,7 +19,8 @@ use crate::chat_model::{ChatModel, ModelRequest, StructuredOptions, ToolSpec};
 use crate::chunks::push_chunk;
 use crate::http::{self, Failure, Sse};
 use crate::model::{
-    ApiKey, Catalog, Delivery, KeyError, LlmError, Streaming, Usage, UsageTotals, Wire,
+    ApiKey, Catalog, CostPolicy, Delivery, KeyError, LlmError, Served, Streaming, Usage,
+    UsageTotals, Wire,
 };
 use quantum_agent::checkpoint::value::BoxFut;
 use quantum_agent::errors::{Fail, fail};
@@ -128,6 +129,14 @@ pub struct AnthropicConfig {
     pub omit_params: Vec<String>,
     /// `model.profile`; `None`: the built-in one ([`ChatAnthropic::profile`]).
     pub profile: Option<Map<String, Value>>,
+    /// How the price of a call is read ([`CostPolicy`]).
+    pub cost_policy: CostPolicy,
+    /// A request header that carries the conversation id of the call
+    /// ([`ModelRequest::session`]), e.g. `x-litellm-session-id`.
+    pub session_header: Option<String>,
+    /// When the service refuses the conversation's reasoning (a 400 naming a signature or a
+    /// thinking block), send it once more without any ([`crate::model::strip_reasoning`]).
+    pub retry_without_reasoning: bool,
 }
 
 impl AnthropicConfig {
@@ -162,6 +171,9 @@ impl AnthropicConfig {
             credential_header: None,
             omit_params: Vec::new(),
             profile: None,
+            cost_policy: CostPolicy::default(),
+            session_header: None,
+            retry_without_reasoning: false,
         }
     }
 
@@ -322,6 +334,8 @@ impl Bound {
 pub struct PreparedRequest {
     /// The request body.
     pub body: Value,
+    /// The conversation this call belongs to ([`AnthropicConfig::session_header`]).
+    pub session: Option<String>,
 }
 
 impl ChatAnthropic {
@@ -519,10 +533,11 @@ impl Inner {
         }
         Ok(PreparedRequest {
             body: Value::Object(body),
+            session: None,
         })
     }
 
-    fn headers(&self, streaming: bool) -> Vec<(String, String)> {
+    fn headers(&self, streaming: bool, session: Option<&str>) -> Vec<(String, String)> {
         fn set(h: &mut Vec<(String, String)>, k: &str, v: String) {
             match h.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(k)) {
                 Some(e) => e.1 = v,
@@ -563,6 +578,9 @@ impl Inner {
         for (k, v) in &c.default_headers {
             set(&mut h, k, v.clone());
         }
+        if let (Some(name), Some(id)) = (&c.session_header, session) {
+            set(&mut h, name, id.to_string());
+        }
         h
     }
 
@@ -571,7 +589,7 @@ impl Inner {
         let streaming = req.body.get("stream") == Some(&Value::Bool(true));
         let url = self.cfg.url();
         match http::post_with_retry(&self.http, &url, &bytes, self.cfg.max_retries, |_| {
-            self.headers(streaming)
+            self.headers(streaming, req.session.as_deref())
         })
         .await
         {
@@ -624,6 +642,7 @@ impl Inner {
         let started = Instant::now();
         let work = async {
             let (resp, retries) = self.send(req).await?;
+            let served = http::served(resp.headers());
             let text = resp
                 .text()
                 .await
@@ -647,7 +666,7 @@ impl Inner {
                 )
                 .into());
             }
-            Ok::<_, Fail>((raw, retries))
+            Ok::<_, Fail>((raw, retries, served))
         };
         let res = match self.cfg.timeout {
             Some(t) => tokio::time::timeout(t, work)
@@ -655,7 +674,7 @@ impl Inner {
                 .unwrap_or_else(|_| Err(LlmError::timeout(WIRE).into())),
             None => work.await,
         };
-        let (raw, retries) = match res {
+        let (raw, retries, served) = match res {
             Ok(x) => x,
             Err(e) => {
                 self.record(false, started, None, None, 0);
@@ -665,9 +684,12 @@ impl Inner {
         let mut usage = raw.get("usage").map(Usage::from_anthropic);
         if let Some(u) = usage.as_mut() {
             u.served_model = raw.get("model").and_then(Value::as_str).map(String::from);
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
         }
         self.record(true, started, None, usage, retries);
-        Ok(stream::message_from_reply(&raw, run))
+        let mut msg = stream::message_from_reply(&raw, run);
+        tag_gateway(&mut msg, served.as_ref());
+        Ok(msg)
     }
 
     /// A streamed call: each chunk goes to `emit`; the merged message.
@@ -680,10 +702,12 @@ impl Inner {
         let started = Instant::now();
         let mut first = None;
         let mut retries = 0;
+        let mut served: Option<Served> = None;
         let mut state = stream::StreamState::default();
         let work = async {
             let (resp, r) = self.send(req).await?;
             retries = r;
+            served = http::served(resp.headers());
             let mut sse = Sse::default();
             let mut body = resp.bytes_stream();
             let mut acc: Option<Value> = None;
@@ -732,14 +756,27 @@ impl Inner {
                 .unwrap_or_else(|_| Err(LlmError::timeout(WIRE).into())),
             None => work.await,
         };
-        let out = res.and_then(|acc| state.finish(acc, run).map_err(Fail::from));
-        let usage = out.is_ok().then(|| state.usage.clone());
+        let mut out = res.and_then(|acc| state.finish(acc, run).map_err(Fail::from));
+        if let Ok(msg) = out.as_mut() {
+            tag_gateway(msg, served.as_ref());
+        }
+        let usage = out.is_ok().then(|| {
+            let mut u = state.usage.clone();
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
+            u
+        });
         self.record(out.is_ok(), started, first, usage, retries);
         out
     }
 
     /// One model call for `req`: streamed or whole, then `on_llm_end`.
-    async fn call(&self, req: &ModelRequest, prepared: PreparedRequest) -> Result<Value, Fail> {
+    async fn call(
+        &self,
+        req: &ModelRequest,
+        mut prepared: PreparedRequest,
+        stripped: bool,
+    ) -> Result<Value, Fail> {
+        prepared.session = req.session().map(String::from);
         let run = format!("lc_run--{}", req.run_id());
         let messages = prepared.body["messages"].as_array().map_or(0, Vec::len);
         let mut out = if self.should_stream(req) {
@@ -756,8 +793,44 @@ impl Inner {
             self.generate(&prepared, &run).await?
         };
         self.note_request(messages);
+        if stripped
+            && let Some(rm) = out
+                .get_mut("response_metadata")
+                .and_then(Value::as_object_mut)
+        {
+            rm.insert("reasoning_stripped".into(), json!(true));
+        }
         req.emit_final(&mut out);
         Ok(out)
+    }
+
+    /// The call of `req` over `msgs` (its messages, or without their reasoning after the
+    /// service refused it).
+    async fn plain(
+        &self,
+        req: &ModelRequest,
+        msgs: &[Value],
+        stripped: bool,
+    ) -> Result<Value, Fail> {
+        let prepared = self.prepare(
+            msgs,
+            &req.tools,
+            req.builtin_tools(),
+            &req.bind_kwargs,
+            false,
+        )?;
+        self.call(req, prepared, stripped).await
+    }
+}
+
+/// The gateway's headers of the call as `response_metadata["gateway"]`.
+fn tag_gateway(msg: &mut Value, served: Option<&Served>) {
+    if let (Some(s), Some(rm)) = (
+        served,
+        msg.get_mut("response_metadata")
+            .and_then(Value::as_object_mut),
+    ) {
+        rm.insert("gateway".into(), s.to_json());
     }
 }
 
@@ -766,14 +839,17 @@ impl ChatModel for ChatAnthropic {
         let inner = self.inner.clone();
         req.extend_metadata(&self.ls_params());
         Box::pin(async move {
-            let prepared = inner.prepare(
-                &req.messages,
-                &req.tools,
-                req.builtin_tools(),
-                &req.bind_kwargs,
-                false,
-            )?;
-            inner.call(&req, prepared).await
+            match inner.plain(&req, &req.messages, false).await {
+                Err(e)
+                    if inner.cfg.retry_without_reasoning && crate::model::rejects_reasoning(&e) =>
+                {
+                    match crate::model::strip_reasoning(&req.messages) {
+                        Some(without) => inner.plain(&req, &without, true).await,
+                        None => Err(e),
+                    }
+                }
+                done => done,
+            }
         })
     }
 
@@ -815,7 +891,7 @@ impl ChatModel for ChatAnthropic {
             let mut kw = req.bind_kwargs.clone();
             kw.insert("tool_choice".into(), json!({"type": "tool", "name": name}));
             let prepared = inner.prepare(&req.messages, &tools, &[], &kw, false)?;
-            let raw = inner.call(&req, prepared).await?;
+            let raw = inner.call(&req, prepared, false).await?;
             let parsed = raw["tool_calls"]
                 .as_array()
                 .into_iter()

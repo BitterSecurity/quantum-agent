@@ -30,7 +30,7 @@ use crate::chunks::{
     closing_chunk, compact_json, empty_chunk, init_chunk_tool_calls, push_chunk, slot, truthy,
 };
 use crate::http::{self, Failure, Sse};
-use crate::model::{Delivery, KeyError, LlmError, Usage, Vendor, Wire};
+use crate::model::{CostPolicy, Delivery, KeyError, LlmError, Served, Usage, Vendor, Wire};
 pub use crate::model::{ApiKey, Streaming, UsageTotals};
 pub use crate::pyjson;
 #[path = "openai_responses.rs"]
@@ -149,6 +149,18 @@ pub struct OpenAiConfig {
     /// Request fields never sent, removed from the body last: parameters the serving side
     /// rejects (LiteLLM runs with `drop_params` off, so an unsupported one is a 400).
     pub omit_params: Vec<String>,
+    /// How the price of a call is read ([`CostPolicy`]).
+    pub cost_policy: CostPolicy,
+    /// A request header that carries the conversation id of the call
+    /// ([`ModelRequest::session`]), e.g. `x-litellm-session-id`, which a LiteLLM proxy groups
+    /// requests by (`litellm/proxy/litellm_pre_call_utils.py:1244`).
+    pub session_header: Option<String>,
+    /// Send the conversation id as `prompt_cache_key` too, so the provider's prompt cache is
+    /// keyed by the conversation.
+    pub prompt_cache_key_from_session: bool,
+    /// When the service refuses the conversation's reasoning (a 400 naming a signature, thinking
+    /// or encrypted content), send it once more without any ([`crate::model::strip_reasoning`]).
+    pub retry_without_reasoning: bool,
 }
 
 impl OpenAiConfig {
@@ -201,6 +213,10 @@ impl OpenAiConfig {
             upstream: None,
             credential_header: None,
             omit_params: Vec::new(),
+            cost_policy: CostPolicy::default(),
+            session_header: None,
+            prompt_cache_key_from_session: false,
+            retry_without_reasoning: false,
         }
     }
 
@@ -477,6 +493,8 @@ struct Bound {
     response_format: Option<Value>,
     /// `stream_usage=` bound per call (`_should_stream_usage`).
     stream_usage: Option<bool>,
+    /// The conversation this call belongs to.
+    session: Option<String>,
 }
 
 impl Bound {
@@ -519,6 +537,8 @@ pub struct PreparedRequest {
     /// `"/chat/completions"` or `"/responses"`.
     pub path: &'static str,
     pub body: Value,
+    /// The conversation this call belongs to ([`OpenAiConfig::session_header`]).
+    pub session: Option<String>,
 }
 
 impl ChatOpenAi {
@@ -1145,6 +1165,7 @@ impl Inner {
             tools: out,
             response_format,
             stream_usage,
+            session: None,
         })
     }
 
@@ -1243,7 +1264,13 @@ impl Inner {
     fn prepare(&self, msgs: &[Value], bound: Bound, stream: bool) -> Result<PreparedRequest, Fail> {
         let mut p = self.default_params(stream);
         let stream_usage = bound.stream_usage;
+        let session = bound.session.clone();
         bound.into_map(&mut p);
+        if self.cfg.prompt_cache_key_from_session
+            && let Some(s) = &session
+        {
+            p.entry("prompt_cache_key").or_insert_with(|| json!(s));
+        }
         let responses = self.use_responses(&p);
         if stream && !responses && stream_usage.unwrap_or_else(|| self.stream_usage()) {
             p.insert("stream_options".into(), json!({"include_usage": true}));
@@ -1290,7 +1317,16 @@ impl Inner {
         for k in &self.cfg.omit_params {
             body.shift_remove(k);
         }
-        Ok(PreparedRequest { path: if responses { "/responses" } else { "/chat/completions" }, body: Value::Object(body) })
+        let path = if responses {
+            "/responses"
+        } else {
+            "/chat/completions"
+        };
+        Ok(PreparedRequest {
+            path,
+            body: Value::Object(body),
+            session,
+        })
     }
 
     fn record(&self, ok: bool, started: Instant, first: Option<Duration>, usage: Option<Usage>, retries: usize) {
@@ -1335,6 +1371,9 @@ impl Inner {
         for (k, v) in &self.cfg.default_headers {
             set(&mut h, k, v.clone());
         }
+        if let (Some(name), Some(id)) = (&self.cfg.session_header, &req.session) {
+            set(&mut h, name, id.clone());
+        }
         let stream = req.body.get("stream") == Some(&Value::Bool(true));
         let parse = req.path != "/responses" && req.body.get("response_format").is_some();
         if parse {
@@ -1363,8 +1402,15 @@ impl Inner {
         }
     }
 
-    fn headers_meta(&self, resp: &reqwest::Response) -> Map<String, Value> {
+    fn headers_meta(
+        &self,
+        resp: &reqwest::Response,
+        served: Option<&Served>,
+    ) -> Map<String, Value> {
         let mut m = Map::new();
+        if let Some(s) = served {
+            m.insert("gateway".into(), s.to_json());
+        }
         if self.cfg.include_response_headers {
             let h: Map<String, Value> = resp.headers().iter().map(|(k, v)| (k.as_str().to_string(), json!(v.to_str().unwrap_or("")))).collect();
             m.insert("headers".into(), Value::Object(h));
@@ -1382,7 +1428,8 @@ impl Inner {
         let wire = wire_of(req.path);
         let work = async {
             let (resp, retries) = self.send(&req).await?;
-            let meta = self.headers_meta(&resp);
+            let served = http::served(resp.headers());
+            let meta = self.headers_meta(&resp, served.as_ref());
             let text = resp.text().await.map_err(|e| LlmError::connection(wire, Some(&e.without_url().to_string())))?;
             let raw: Value = serde_json::from_str(&text).map_err(|e| {
                 let head: String = text.chars().take(500).collect();
@@ -1392,13 +1439,13 @@ impl Inner {
             if raw.get("error").is_some_and(truthy) {
                 return Err(LlmError::from_error_object(wire, Delivery::In200Body, &raw).into());
             }
-            Ok::<_, Fail>((raw, meta, retries))
+            Ok::<_, Fail>((raw, meta, retries, served))
         };
         let res = match self.cfg.timeout {
             Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        let (raw, meta, retries) = match res {
+        let (raw, meta, retries, served) = match res {
             Ok(x) => x,
             Err(e) => {
                 self.record(false, started, None, None, 0);
@@ -1410,7 +1457,10 @@ impl Inner {
         } else {
             chat_result(&raw, run, meta, req.body.get("response_format").is_some())
         };
-        let usage = Self::call_usage(raw.get("usage"), raw.get("model"));
+        let mut usage = Self::call_usage(raw.get("usage"), raw.get("model"));
+        if let Some(u) = usage.as_mut() {
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
+        }
         self.record(out.is_ok(), started, None, usage, retries);
         let provider = self.cfg.provider_tag();
         out.map(|mut ms| {
@@ -1440,10 +1490,13 @@ impl Inner {
         let mut beta = (!is_responses && req.body.get("response_format").is_some()).then(BetaStream::default);
         // the terminal event: `[DONE]` (Chat) or `response.completed` / `response.incomplete`
         let mut done = false;
+        let mut served: Option<Served> = None;
         let work = async {
             let (resp, r) = self.send(&req).await?;
             retries = r;
-            let mut base = Some(self.headers_meta(&resp)).filter(|m| !m.is_empty());
+            served = http::served(resp.headers());
+            let mut base =
+                Some(self.headers_meta(&resp, served.as_ref())).filter(|m| !m.is_empty());
             let mut sse = Sse::default();
             let mut body = resp.bytes_stream();
             let mut acc: Option<Value> = None;
@@ -1572,9 +1625,50 @@ impl Inner {
             Some(t) => tokio::time::timeout(t, work).await.unwrap_or_else(|_| Err(LlmError::timeout(wire).into())),
             None => work.await,
         };
-        let served = res.as_ref().ok().and_then(|m| m.pointer("/response_metadata/model_name"));
-        self.record(res.is_ok(), started, first, Self::call_usage(usage.as_ref(), served), retries);
+        let echoed = res
+            .as_ref()
+            .ok()
+            .and_then(|m| m.pointer("/response_metadata/model_name"));
+        let mut call_usage = Self::call_usage(usage.as_ref(), echoed);
+        if let Some(u) = call_usage.as_mut() {
+            u.apply_gateway(served.as_ref(), self.cfg.cost_policy);
+        }
+        self.record(res.is_ok(), started, first, call_usage, retries);
         res
+    }
+
+    /// One model call for `req` over `msgs` (the request's messages, or without their reasoning
+    /// after the service refused it: `stripped`).
+    async fn call(
+        &self,
+        req: &ModelRequest,
+        msgs: &[Value],
+        stripped: bool,
+    ) -> Result<Value, Fail> {
+        let mut bound = self.bind_call(&req.tools, req.builtin_tools(), &req.bind_kwargs)?;
+        bound.session = req.session().map(String::from);
+        let run = format!("lc_run--{}", req.run_id());
+        let mut out = if self.should_stream(req) {
+            let r = req.stream_handle();
+            self.stream(msgs, bound, &run, &mut move |c| r.emit_chunk(c))
+                .await?
+        } else {
+            self.generate(msgs, bound, &run, false)
+                .await?
+                .into_iter()
+                .next()
+                .unwrap_or(Value::Null)
+        };
+        if stripped
+            && let Some(rm) = out
+                .get_mut("response_metadata")
+                .and_then(Value::as_object_mut)
+        {
+            rm.insert("reasoning_stripped".into(), json!(true));
+        }
+        // `on_llm_end`: close the streamed message (or emit the unstreamed one whole)
+        req.emit_final(&mut out);
+        Ok(out)
     }
 
     fn should_stream(&self, req: &ModelRequest) -> bool {
@@ -1592,7 +1686,8 @@ impl Inner {
     /// `with_structured_output(...)` as a chat-model run of `req`: streamed (and its chunks on
     /// the `messages` stream) when the caller streams, as LangChain's `_should_stream` decides.
     async fn structured_req(&self, req: ModelRequest, schema: &Value, opts: &StructuredOutput) -> Result<Value, Fail> {
-        let (bound, method) = self.bind_structured(schema, opts)?;
+        let (mut bound, method) = self.bind_structured(schema, opts)?;
+        bound.session = req.session().map(String::from);
         let tool_name = bound.tools.first().and_then(|t| t.pointer("/function/name")).and_then(Value::as_str).map(String::from);
         let run = format!("lc_run--{}", req.run_id());
         let mut raw = if self.should_stream(&req) {
@@ -1676,17 +1771,17 @@ impl ChatModel for ChatOpenAi {
         let inner = self.inner.clone();
         req.extend_metadata(&self.ls_params());
         Box::pin(async move {
-            let bound = inner.bind_call(&req.tools, req.builtin_tools(), &req.bind_kwargs)?;
-            let run = format!("lc_run--{}", req.run_id());
-            let mut out = if inner.should_stream(&req) {
-                let r = req.stream_handle();
-                inner.stream(&req.messages, bound, &run, &mut move |c| r.emit_chunk(c)).await?
-            } else {
-                inner.generate(&req.messages, bound, &run, false).await?.into_iter().next().unwrap_or(Value::Null)
-            };
-            // `on_llm_end`: close the streamed message (or emit the unstreamed one whole)
-            req.emit_final(&mut out);
-            Ok(out)
+            match inner.call(&req, &req.messages, false).await {
+                Err(e)
+                    if inner.cfg.retry_without_reasoning && crate::model::rejects_reasoning(&e) =>
+                {
+                    match crate::model::strip_reasoning(&req.messages) {
+                        Some(without) => inner.call(&req, &without, true).await,
+                        None => Err(e),
+                    }
+                }
+                done => done,
+            }
         })
     }
 
@@ -1968,6 +2063,13 @@ pub fn convert_message_to_dict(m: &Value, responses: bool) -> Result<Map<String,
             if let Some(a) = audio.filter(truthy) {
                 d.insert("audio".into(), a);
             }
+            if !responses && let Some(Value::Array(tb)) = ak.and_then(|a| a.get("thinking_blocks"))
+            {
+                let blocks = resendable_thinking(tb);
+                if !blocks.is_empty() {
+                    d.insert("thinking_blocks".into(), Value::Array(blocks));
+                }
+            }
         }
         "system" => {
             d.insert("role".into(), ak.and_then(|a| a.get("__openai_role__")).cloned().unwrap_or(json!("system")));
@@ -2129,6 +2231,48 @@ fn parse_tool_calls(raw: Option<&Value>) -> (Vec<Value>, Vec<Value>) {
 }
 
 /// `_convert_dict_to_message` for an assistant message.
+/// Claude through Chat Completions answers with its thinking next to the content: LiteLLM's
+/// `thinking_blocks` (`{type: thinking, thinking, signature}` or `{type: redacted_thinking, data}`;
+/// `litellm/types/llms/openai.py:752`, `litellm/llms/anthropic/chat/handler.py:925`) and the
+/// `reasoning_content` text. Both are kept in `additional_kwargs`, and the blocks go back with
+/// the next request ([`convert_message_to_dict`]), since their signatures only verify as given.
+/// In a stream each delta carries blocks with an `index`, which the chunk merge joins.
+fn keep_reasoning(from: &Value, ak: &mut Map<String, Value>) {
+    if let Some(tb) = from
+        .get("thinking_blocks")
+        .filter(|t| t.as_array().is_some_and(|a| !a.is_empty()))
+    {
+        ak.insert("thinking_blocks".into(), tb.clone());
+    }
+    if let Some(rc) = from.get("reasoning_content").filter(|r| truthy(r)) {
+        ak.insert("reasoning_content".into(), rc.clone());
+    }
+}
+
+/// The `thinking_blocks` of a kept reply as the request takes them: signed thinking and
+/// redacted thinking, without the stream `index`. An unsigned block (a reply cut off mid-thought)
+/// is dropped, as the Messages wire does: the service refuses it.
+fn resendable_thinking(blocks: &[Value]) -> Vec<Value> {
+    let text = |b: &Value, k: &str| {
+        b.get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+    };
+    blocks
+        .iter()
+        .filter(|b| match b.get("type").and_then(Value::as_str) {
+            Some("thinking") => text(b, "signature"),
+            Some("redacted_thinking") => text(b, "data"),
+            _ => false,
+        })
+        .map(|b| {
+            let mut o = b.as_object().cloned().unwrap_or_default();
+            o.shift_remove("index");
+            Value::Object(o)
+        })
+        .collect()
+}
+
 fn ai_from_dict(m: &Value) -> Value {
     let content = match m.get("content") {
         None | Some(Value::Null) => json!(""),
@@ -2146,6 +2290,7 @@ fn ai_from_dict(m: &Value) -> Value {
     if let Some(r) = m.get("refusal").filter(|r| truthy(r)) {
         ak.insert("refusal".into(), r.clone());
     }
+    keep_reasoning(m, &mut ak);
     json!({
         "content": content, "additional_kwargs": ak, "response_metadata": {}, "type": "ai",
         "name": m.get("name").cloned().unwrap_or(Value::Null), "id": m.get("id").cloned().unwrap_or(Value::Null),
@@ -2273,6 +2418,9 @@ pub fn chunk_from_stream(raw: &Value, id: &str, base: Option<&Map<String, Value>
     let delta = choice.get("delta").filter(|d| !d.is_null())?;
     if let Some(s) = delta.get("content").filter(|s| truthy(s)) {
         c["content"] = s.clone();
+    }
+    if let Some(ak) = c["additional_kwargs"].as_object_mut() {
+        keep_reasoning(delta, ak);
     }
     if let Some(fc) = delta.get("function_call").filter(|f| truthy(f)) {
         let mut fc = fc.clone();

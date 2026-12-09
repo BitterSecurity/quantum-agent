@@ -50,6 +50,9 @@ pub struct ModelRequest {
     pub bind_kwargs: Map<String, Value>,
     streaming: ModelStreaming,
     sink: Option<NodeCtx>,
+    /// The conversation this call belongs to (the graph's `thread_id`): a gateway groups
+    /// requests and keys its prompt cache by it.
+    session: Option<String>,
     /// The call's tags: the node's, then the model's (`CallbackManager.add_tags`).
     tags: Vec<String>,
     node_tags: Vec<String>,
@@ -73,6 +76,7 @@ impl ModelRequest {
             bind_kwargs: Map::new(),
             streaming: ModelStreaming::Off,
             sink: None,
+            session: None,
             tags: Vec::new(),
             node_tags: Vec::new(),
             model_tags: Vec::new(),
@@ -95,6 +99,7 @@ impl ModelRequest {
             bind_kwargs: Map::new(),
             streaming: self.streaming,
             sink: self.sink.clone(),
+            session: self.session.clone(),
             tags: self.tags.clone(),
             node_tags: self.node_tags.clone(),
             model_tags: self.model_tags.clone(),
@@ -140,6 +145,10 @@ impl ModelRequest {
     /// route streamed chunks there and inherit the node's tags.
     pub fn with_stream(mut self, ctx: &NodeCtx) -> Self {
         self.streaming = ctx.model_streaming();
+        let thread = &ctx.info().thread_id;
+        if self.session.is_none() && !thread.is_empty() {
+            self.session = Some(thread.clone());
+        }
         if ctx.messages_enabled() {
             *self.metadata.lock().unwrap() = model_metadata(ctx);
             self.node_tags = ctx.tags().to_vec();
@@ -147,6 +156,18 @@ impl ModelRequest {
             self.sink = Some(ctx.clone());
         }
         self
+    }
+
+    /// The conversation this call belongs to ([`ModelRequest::session`]).
+    pub fn with_session(mut self, session: impl Into<String>) -> Self {
+        self.session = Some(session.into()).filter(|s| !s.is_empty());
+        self
+    }
+
+    /// The conversation this call belongs to: set with [`ModelRequest::with_session`], else the
+    /// thread of the graph run that [`ModelRequest::with_stream`] saw.
+    pub fn session(&self) -> Option<&str> {
+        self.session.as_deref()
     }
 
     /// The model's own tags (`model.with_config(tags=[…])`).

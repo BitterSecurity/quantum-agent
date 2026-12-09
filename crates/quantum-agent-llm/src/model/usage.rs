@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::served::Served;
+
 /// Who reported a cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostSource {
@@ -12,6 +14,26 @@ pub enum CostSource {
     Gateway,
     /// The provider's reply (a `usage.cost` field).
     Provider,
+}
+
+/// How a client reads the price of a call. A gateway computes it (LiteLLM's
+/// `x-litellm-response-cost` header and `usage.cost`); a provider reports its own `usage.cost`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CostPolicy {
+    /// Who a `usage.cost` in the reply body is credited to.
+    pub source: CostSource,
+    /// A call with no reported price costs a known zero: LiteLLM's `chatgpt/` subscription
+    /// reports none because the plan bills nothing, which is not an unknown price.
+    pub zero_if_unreported: bool,
+}
+
+impl Default for CostPolicy {
+    fn default() -> Self {
+        CostPolicy {
+            source: CostSource::Provider,
+            zero_if_unreported: false,
+        }
+    }
 }
 
 /// A reported price for one call.
@@ -40,8 +62,13 @@ pub struct Usage {
     /// Output tokens spent on reasoning, when the wire reports them.
     pub reasoning_tokens: u64,
     /// The model the reply says answered; it can differ from the one requested (a gateway may
-    /// route an unknown name to another model).
+    /// route an unknown name to another model). Behind a LiteLLM gateway the reply's own `model`
+    /// echoes the alias that was sent, so this is the deployment the gateway names in
+    /// `x-litellm-model-name` instead ([`Usage::routed`]).
     pub served_model: Option<String>,
+    /// [`Usage::served_model`] is the gateway's deployment of the alias, so it differs from the
+    /// requested name by routing, not by substitution.
+    pub routed: bool,
     /// The cost the provider or gateway reported.
     pub cost: Option<Cost>,
 }
@@ -76,6 +103,7 @@ impl Usage {
             cache_write_tokens: n(ind.and_then(|d| d.get("cache_write_tokens"))),
             reasoning_tokens: n(outd.and_then(|d| d.get("reasoning_tokens"))),
             served_model: None,
+            routed: false,
             cost: u.get("cost").and_then(Value::as_f64).map(|amount| Cost {
                 amount,
                 unit: "USD".into(),
@@ -93,6 +121,11 @@ impl Usage {
             output_tokens: n(u.get("output_tokens")),
             cache_read_tokens: read,
             cache_write_tokens: write,
+            cost: u.get("cost").and_then(Value::as_f64).map(|amount| Cost {
+                amount,
+                unit: "USD".into(),
+                source: CostSource::Provider,
+            }),
             ..Usage::default()
         }
     }
@@ -106,6 +139,7 @@ impl Usage {
         self.reasoning_tokens += o.reasoning_tokens;
         if self.served_model.is_none() {
             self.served_model.clone_from(&o.served_model);
+            self.routed = o.routed;
         }
         match (&mut self.cost, &o.cost) {
             (Some(a), Some(b)) if a.unit == b.unit => a.amount += b.amount,
@@ -114,11 +148,44 @@ impl Usage {
         }
     }
 
-    /// The reply came from a model other than the requested one.
+    /// The reply came from a model other than the requested one (not counting the gateway
+    /// routing an alias to its deployment).
     pub fn served_other_than(&self, requested: &str) -> bool {
-        self.served_model
-            .as_deref()
-            .is_some_and(|s| !s.is_empty() && s != requested)
+        !self.routed
+            && self
+                .served_model
+                .as_deref()
+                .is_some_and(|s| !s.is_empty() && s != requested)
+    }
+
+    /// Fold in what the gateway's headers say (`served`) under the client's [`CostPolicy`]:
+    /// the deployment becomes the served model, a cost in the body is credited to the policy's
+    /// source, the header's cost fills in when the body has none, and a call with no price at
+    /// all is a known zero when the policy says so.
+    pub fn apply_gateway(&mut self, served: Option<&Served>, policy: CostPolicy) {
+        if let Some(c) = self.cost.as_mut() {
+            c.source = policy.source;
+        }
+        if let Some(model) = served.and_then(Served::model) {
+            self.served_model = Some(model.to_string());
+            self.routed = true;
+        }
+        if self.cost.is_none()
+            && let Some(amount) = served.and_then(|s| s.cost)
+        {
+            self.cost = Some(Cost {
+                amount,
+                unit: "USD".into(),
+                source: CostSource::Gateway,
+            });
+        }
+        if self.cost.is_none() && policy.zero_if_unreported {
+            self.cost = Some(Cost {
+                amount: 0.0,
+                unit: "USD".into(),
+                source: CostSource::Gateway,
+            });
+        }
     }
 }
 
@@ -149,6 +216,8 @@ pub struct UsageTotals {
     pub latencies: Vec<Duration>,
     /// Time to the first streamed chunk of each streamed call.
     pub first_chunk: Vec<Duration>,
+    /// The usage of the last successful call, with the model that served it and its price.
+    pub last: Option<Usage>,
 }
 
 impl UsageTotals {
@@ -171,6 +240,7 @@ impl UsageTotals {
         self.latencies.push(elapsed);
         self.first_chunk.extend(first);
         let Some(u) = usage else { return };
+        self.last = Some(u.clone());
         self.input_tokens += u.input_tokens;
         self.output_tokens += u.output_tokens;
         self.cache_read_tokens += u.cache_read_tokens;
@@ -248,6 +318,62 @@ mod tests {
             ),
             (105, 90, 5, 109)
         );
+    }
+
+    #[test]
+    fn the_gateways_headers_name_the_deployment_and_price_the_call() {
+        let served = Served::from_headers([
+            ("x-litellm-model-name", "openai/glm-5.3-flash"),
+            ("x-litellm-response-cost", "0.002"),
+        ]);
+        let gateway = CostPolicy {
+            source: CostSource::Gateway,
+            zero_if_unreported: false,
+        };
+        // no cost in the body: the header's
+        let mut u = Usage {
+            served_model: Some("gw-chat".into()),
+            ..Usage::default()
+        };
+        u.apply_gateway(served.as_ref(), gateway);
+        assert_eq!(u.served_model.as_deref(), Some("openai/glm-5.3-flash"));
+        assert!(u.routed && !u.served_other_than("gw-chat"));
+        assert_eq!(
+            u.cost,
+            Some(Cost {
+                amount: 0.002,
+                unit: "USD".into(),
+                source: CostSource::Gateway
+            })
+        );
+        // a cost in the body is the gateway's under a gateway policy, the provider's otherwise
+        let body = json!({"prompt_tokens": 1, "completion_tokens": 1, "cost": 0.5});
+        let mut u = Usage::from_openai(&body);
+        u.apply_gateway(served.as_ref(), gateway);
+        assert_eq!(
+            u.cost.as_ref().map(|c| (c.amount, c.source)),
+            Some((0.5, CostSource::Gateway))
+        );
+        let mut u = Usage::from_openai(&body);
+        u.apply_gateway(None, CostPolicy::default());
+        assert_eq!(
+            u.cost.as_ref().map(|c| c.source),
+            Some(CostSource::Provider)
+        );
+        // a subscription reports no price: a known zero, not an unknown
+        let sub = CostPolicy {
+            source: CostSource::Gateway,
+            zero_if_unreported: true,
+        };
+        let mut u = Usage::default();
+        u.apply_gateway(None, sub);
+        assert_eq!(
+            u.cost.as_ref().map(|c| (c.amount, c.source)),
+            Some((0.0, CostSource::Gateway))
+        );
+        let mut u = Usage::default();
+        u.apply_gateway(None, gateway);
+        assert_eq!(u.cost, None);
     }
 
     #[test]

@@ -61,7 +61,7 @@ fn items(body: &Value) -> impl Iterator<Item = &Value> {
 
 impl Gateway {
     fn listing_headers(&self) -> Result<Vec<(String, String)>, Fail> {
-        let mut h = self.request_headers();
+        let mut h = vec![super::build::user_agent()];
         let key = self.key.read().map_err(|e| {
             fail(
                 "ValueError",

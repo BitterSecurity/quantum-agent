@@ -212,10 +212,23 @@ impl StreamState {
                 if let Some(o) = u.get("output_tokens").and_then(Value::as_u64) {
                     self.usage.output_tokens = o;
                 }
+                // a gateway that translates another provider's stream to Messages reports the
+                // input tokens (and the price, when asked) here, with `message_start` at zero
+                let reported = Usage::from_anthropic(&u);
+                let mut extra_input = 0;
+                if reported.input_tokens > self.usage.input_tokens {
+                    extra_input = reported.input_tokens - self.usage.input_tokens;
+                    self.usage.input_tokens = reported.input_tokens;
+                    self.usage.cache_read_tokens = reported.cache_read_tokens;
+                    self.usage.cache_write_tokens = reported.cache_write_tokens;
+                }
+                if reported.cost.is_some() {
+                    self.usage.cost = reported.cost;
+                }
                 let mut c = self.chunk(run, json!(""));
                 let out = u.get("output_tokens").and_then(Value::as_i64).unwrap_or(0);
-                c["usage_metadata"] =
-                    json!({"input_tokens": 0, "output_tokens": out, "total_tokens": out});
+                c["usage_metadata"] = json!({"input_tokens": extra_input, "output_tokens": out,
+                    "total_tokens": extra_input as i64 + out});
                 c["response_metadata"] = json!({
                     "stop_reason": data.pointer("/delta/stop_reason"),
                     "stop_sequence": data.pointer("/delta/stop_sequence")

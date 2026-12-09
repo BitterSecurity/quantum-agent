@@ -8,7 +8,7 @@ use quantum_agent::errors::Fail;
 use super::{Family, Gateway, GatewayAuth, Route};
 use crate::anthropic::{AnthropicConfig, ChatAnthropic};
 use crate::chat_model::ChatModelRef;
-use crate::model::Wire;
+use crate::model::{CostPolicy, CostSource, Wire};
 use crate::openai::{ChatOpenAi, OpenAiConfig};
 
 /// Request fields the ChatGPT subscription route does not accept (LiteLLM `chatgpt/`: Responses
@@ -118,6 +118,43 @@ pub(super) fn gated(route: &Route) -> Vec<String> {
     out
 }
 
+/// The header a LiteLLM proxy groups the requests of one conversation by
+/// (`litellm/proxy/litellm_pre_call_utils.py:261`, `:1244`).
+const SESSION_HEADER: &str = "x-litellm-session-id";
+
+/// A Responses route returns its reasoning as encrypted items to send back: when the gateway
+/// says the model reasons, and on the subscription route (whose models all do).
+fn keeps_encrypted_reasoning(route: &Route) -> bool {
+    route.chatgpt()
+        || route
+            .info
+            .as_ref()
+            .is_some_and(|i| i.supports.reasoning == Some(true))
+}
+
+/// A Messages route puts cache breakpoints on the blocks the last requests ended at, as Claude's
+/// prompt cache wants. A translating gateway (Claude's name over another provider) drops or
+/// misplaces them, so they follow what the gateway says about the model, and Claude by name or
+/// provider caches.
+fn caches_prompts(route: &Route) -> bool {
+    match (
+        route.info.as_ref().and_then(|i| i.supports.prompt_caching),
+        route.family,
+    ) {
+        (Some(says), _) => says,
+        (None, Some(Family::Anthropic) | None) => true,
+        (None, Some(_)) => false,
+    }
+}
+
+/// The agent of every request to the gateway, listings included.
+pub(super) fn user_agent() -> (String, String) {
+    (
+        "user-agent".to_string(),
+        format!("quantum-agent/{}", env!("CARGO_PKG_VERSION")),
+    )
+}
+
 impl Gateway {
     fn credential_header(&self) -> Option<String> {
         match &self.auth {
@@ -128,11 +165,34 @@ impl Gateway {
 
     /// Headers every request to the gateway carries besides the key. FreeHand #364: some
     /// gateways refuse an HTTP library's default agent, so the agent is ours.
+    /// `x-litellm-include-cost-in-streaming-usage` asks the proxy to put the price in the last
+    /// usage of a stream (`litellm/litellm_core_utils/core_helpers.py:207`; the Messages stream
+    /// carries none otherwise); `x-litellm-num-retries` and `x-litellm-timeout` are the
+    /// gateway's per-request retry count and timeout.
     pub(super) fn request_headers(&self) -> Vec<(String, String)> {
-        vec![(
-            "user-agent".into(),
-            format!("quantum-agent/{}", env!("CARGO_PKG_VERSION")),
-        )]
+        let mut h = vec![
+            user_agent(),
+            (
+                "x-litellm-include-cost-in-streaming-usage".to_string(),
+                "true".to_string(),
+            ),
+        ];
+        if let Some(n) = self.options.num_retries {
+            h.push(("x-litellm-num-retries".into(), n.to_string()));
+        }
+        if let Some(t) = self.options.timeout {
+            h.push(("x-litellm-timeout".into(), t.as_secs().to_string()));
+        }
+        h
+    }
+
+    /// How a call to the gateway is priced: the gateway computes it, and a ChatGPT
+    /// subscription reports none because the plan bills nothing.
+    fn cost_policy(route: &Route) -> CostPolicy {
+        CostPolicy {
+            source: CostSource::Gateway,
+            zero_if_unreported: route.chatgpt(),
+        }
     }
 
     /// The settings of the [`ChatOpenAi`] for a Chat or Responses route, before the model is
@@ -144,8 +204,21 @@ impl Gateway {
         c.use_responses_api = Some(route.wire == Wire::Responses);
         c.upstream = route.upstream;
         c.max_retries = self.options.client_retries;
+        c.timeout = self.options.timeout;
         c.default_headers = self.request_headers();
         c.profile = route.profile();
+        c.cost_policy = Self::cost_policy(route);
+        // the proxy strips usage from a Chat stream unless it is asked for
+        // (`stream_options.include_usage`; LangChain's `stream_usage=True`)
+        c.stream_usage = Some(true);
+        c.session_header = Some(SESSION_HEADER.into());
+        c.prompt_cache_key_from_session = true;
+        c.retry_without_reasoning = true;
+        if route.wire == Wire::Responses && keeps_encrypted_reasoning(route) {
+            // reasoning items verify only by their encrypted content when nothing is stored
+            c.include = Some(vec!["reasoning.encrypted_content".into()]);
+            c.store = Some(false);
+        }
         c.omit_params = gated(route);
         if route.chatgpt() {
             c.omit_params
@@ -160,8 +233,13 @@ impl Gateway {
         c.api_key = self.key.clone();
         c.credential_header = self.credential_header();
         c.max_retries = self.options.client_retries;
+        c.timeout = self.options.timeout;
         c.default_headers = self.request_headers();
         c.profile = route.profile();
+        c.cost_policy = Self::cost_policy(route);
+        c.session_header = Some(SESSION_HEADER.into());
+        c.retry_without_reasoning = true;
+        c.cache_breakpoints = caches_prompts(route);
         c.omit_params = gated(route);
         c
     }
