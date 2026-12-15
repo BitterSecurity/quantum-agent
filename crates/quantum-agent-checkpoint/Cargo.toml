@@ -18,7 +18,7 @@ uuid = { workspace = true, features = ["v4", "v7"] }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time", "macros", "sync"] }
 rustc-hash = "2"
 aes = "0.8"
-eax = "0.5"
+eax = "0.6"
 redis = { version = "0.32", default-features = false, optional = true }
 
 [features]
